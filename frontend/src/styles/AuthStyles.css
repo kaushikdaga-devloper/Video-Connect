@@ -1,0 +1,132 @@
+/* AuthStyles.css */
+.auth-wrapper {
+  min-height: 100vh;
+  background-color: #f8f9fa;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.auth-card {
+  border: none;
+  border-radius: 1rem;
+  box-shadow: 0 10px 25px rgba(0,0,0,0.05);
+  overflow: hidden;
+}
+
+.auth-hero-side {
+  background: linear-gradient(135deg, #0d6efd 0%, #0a58ca 100%);
+  color: white;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 3rem;
+}
+
+.form-side {
+  padding: 3rem;
+  background: white;
+}
+
+.brand-logo {
+  font-weight: 700;
+  letter-spacing: -1px;
+}
+
+/* Add to your existing AuthStyles.css */
+
+/* Navbar Tweaks */
+.navbar {
+  padding-top: 1rem;
+  padding-bottom: 1rem;
+}
+
+/* Footer Link Hover Effect */
+.hover-light:hover {
+  color: #fff !important;
+  transition: color 0.2s ease;
+}
+
+/* Ensure footer sticks to bottom if page is short */
+#root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+/* Sidebar and Dashboard Layout */
+.dashboard-container {
+  display: flex;
+  min-height: 100vh;
+  background-color: #f4f7f9;
+}
+
+.sidebar {
+  width: 260px;
+  background: white;
+  border-right: 1px solid #e0e0e0;
+  padding: 2rem 1rem;
+}
+
+.main-content {
+  flex-grow: 1;
+  padding: 2rem 3rem;
+}
+
+.action-card {
+  transition: transform 0.2s;
+  cursor: pointer;
+  border: none;
+  border-radius: 15px;
+}
+
+.action-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 10px 20px rgba(0,0,0,0.1) !important;
+}
+
+.icon-box {
+  width: 60px;
+  height: 60px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  margin-bottom: 1rem;
+}
+/* Landing Page Specifics */
+.hero-section {
+  padding: 120px 0 80px 0;
+  background: linear-gradient(180deg, #f8faff 0%, #ffffff 100%);
+}
+
+.feature-icon {
+  width: 50px;
+  height: 50px;
+  background-color: #eef4ff;
+  color: #0d6efd;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.landing-card {
+  border: 1px solid #f0f0f0;
+  border-radius: 20px;
+  transition: all 0.3s ease;
+}
+
+.landing-card:hover {
+  border-color: #0d6efd;
+  box-shadow: 0 10px 30px rgba(13, 110, 253, 0.08);
+}
+
+.stats-section {
+  background-color: #0d6efd;
+  color: white;
+  border-radius: 24px;
+  padding: 40px;
+}

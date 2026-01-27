@@ -13,19 +13,14 @@ const server = http.createServer(app);
    CORS CONFIGURATION (CRITICAL FIX)
 ================================ */
 const corsOptions = {
-  origin: true, // Dynamically allow the request origin
-  credentials: true, // Allow Cookies to be sent
+  origin: true, // Dynamically allows the request origin
+  credentials: true, // Allow Cookies
   methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
   // 🔥 MOBILE FIX: Explicitly allow the Authorization header
   allowedHeaders: ["Content-Type", "Authorization"] 
 };
 
-// Apply CORS middleware
 app.use(cors(corsOptions));
-
-// Explicitly handle preflight requests for all routes
-app.options('*', cors(corsOptions));
-
 app.use(express.json());
 app.use(cookieParser());
 
@@ -182,6 +177,9 @@ io.on("connection", (socket) => {
     
     if (socket.meeting_id) {
       io.to(socket.meeting_id).emit("participant_left", socket.participantId);
+      
+      // 🔥 CRITICAL FIX: DO NOT DELETE HOST ON DISCONNECT
+      // This prevents React StrictMode from killing the meeting permissions.
     }
   });
 
@@ -200,15 +198,13 @@ mongoose.connect(process.env.MONGO_URI)
     process.exit(1);
   });
 
-/* ===============================
-   ROUTES
-================================ */
+// Routes
 try {
-    // 1. Auth Routes
     app.use(require("./routes/authRoute")); 
     
-    // 2. Meeting Routes (Uncommented and Active)
-    // Make sure your Meeting Routes file is named 'meetingRoute.js' inside 'routes' folder
+    // Ensure you are loading the meeting routes too!
+    // app.use("/meeting", require("./routes/meetingRoute")); 
+    // Uncomment the above line if your meeting routes are separate
 } catch (e) {
     console.warn("⚠️ Warning: Routes failed to load.", e.message);
 }

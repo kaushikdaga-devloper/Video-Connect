@@ -10,12 +10,14 @@ const app = express();
 const server = http.createServer(app);
 
 /* ===============================
-   CORS CONFIGURATION (ALLOW ALL)
+   CORS CONFIGURATION (CRITICAL FIX)
 ================================ */
 const corsOptions = {
-  origin: true, 
-  credentials: true,
-  methods: ["GET", "POST", "PUT", "DELETE"]
+  origin: true, // Dynamically allows the request origin
+  credentials: true, // Allow Cookies
+  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+  // 🔥 MOBILE FIX: Explicitly allow the Authorization header
+  allowedHeaders: ["Content-Type", "Authorization"] 
 };
 
 app.use(cors(corsOptions));
@@ -77,13 +79,11 @@ io.on("connection", (socket) => {
     // 2. Check against stored host ID
     const storedHostId = meetingHosts.get(meeting_id);
     
-    // 🔥 DEBUG LOG: See why it fails
-    console.log(`🔍 Verifying Host: Socket UserID [${socket.userId}] vs Stored HostID [${storedHostId}]`);
-
     if (storedHostId && storedHostId === socket.userId) {
       return true;
     }
     
+    console.log(`🔍 Host Verify Failed: Socket User [${socket.userId}] vs Stored [${storedHostId}]`);
     return false;
   };
 
@@ -166,7 +166,7 @@ io.on("connection", (socket) => {
   socket.on("end_meeting", ({ meeting_id }) => {
       if (verifyHost(socket, meeting_id)) {
           console.log(`🛑 Meeting Ended by Host: ${meeting_id}`);
-          meetingHosts.delete(meeting_id); // 🔥 Only delete here!
+          meetingHosts.delete(meeting_id); 
           io.to(meeting_id).emit("meeting_ended");
       }
   });
@@ -180,9 +180,6 @@ io.on("connection", (socket) => {
       
       // 🔥 CRITICAL FIX: DO NOT DELETE HOST ON DISCONNECT
       // This prevents React StrictMode from killing the meeting permissions.
-      // if (socket.isHost) {
-      //   meetingHosts.delete(socket.meeting_id); 
-      // }
     }
   });
 
@@ -201,10 +198,15 @@ mongoose.connect(process.env.MONGO_URI)
     process.exit(1);
   });
 
+// Routes
 try {
     app.use(require("./routes/authRoute")); 
+    
+    // Ensure you are loading the meeting routes too!
+    // app.use("/meeting", require("./routes/meetingRoute")); 
+    // Uncomment the above line if your meeting routes are separate
 } catch (e) {
-    console.warn("⚠️ Warning: authRoute not found or failed to load.", e.message);
+    console.warn("⚠️ Warning: Routes failed to load.", e.message);
 }
 
 app.get("/health", (req, res) => {

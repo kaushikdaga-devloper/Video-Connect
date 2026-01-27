@@ -209,7 +209,6 @@ try {
     
     // 2. Meeting Routes (Uncommented and Active)
     // Make sure your Meeting Routes file is named 'meetingRoute.js' inside 'routes' folder
-    app.use("/meeting", require("./routes/meetingRoute")); 
 } catch (e) {
     console.warn("⚠️ Warning: Routes failed to load.", e.message);
 }

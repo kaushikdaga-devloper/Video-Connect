@@ -62,10 +62,21 @@ const loginUser = async (req, res) => {
       { expiresIn: "7d" }
     );
 
-    // ✅ Apply the smart cookie settings
+    // 1. Set the Cookie (Primary method for Web)
     res.cookie("token", token, getCookieOptions());
 
-    res.status(200).json({ message: 'Login successful' });
+    // 2. Send Token in JSON (Backup method for Mobile/Vercel)
+    // This is CRITICAL for mobile where cookies might be blocked
+    res.status(200).json({ 
+      message: 'Login successful', 
+      token: token,
+      user: {
+        id: user._id,
+        username: user.username,
+        email: user.email
+      }
+    });
+
   } catch (e) {
     console.error("Login Error:", e);
     res.status(500).json({ message: 'Error logging in' });

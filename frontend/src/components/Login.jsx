@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import '../styles/AuthStyles.css';
-const API_URL =import.meta.env.VITE_API_URL;
+const API_URL = import.meta.env.VITE_API_URL;
 
-const Login = ({ setIsLoggedIn }) => {   // ✅ ACCEPT PROP
+const Login = ({ setIsLoggedIn }) => {   
   const navigate = useNavigate();
   const [formData, setFormData] = useState({ email: '', password: '' });
   const [loading, setLoading] = useState(false);
@@ -24,15 +24,21 @@ const Login = ({ setIsLoggedIn }) => {   // ✅ ACCEPT PROP
         headers: {
           'Content-Type': 'application/json',
         },
-        credentials: 'include',
+        credentials: 'include', // Important for cookies
         body: JSON.stringify(formData),
       });
 
       const data = await response.json();
 
       if (response.ok) {
+        // 🔥 MOBILE FIX: Save token to localStorage as backup
+        // Mobile browsers (Safari/Chrome) often block cross-site cookies.
+        if (data.token) {
+          localStorage.setItem("authToken", data.token);
+        }
+
         setIsLoggedIn(true);        
-        navigate('/dashboard');    // ✅ UPDATE APP STATE
+        navigate('/dashboard'); 
       } else {
         setError(data.message || 'Invalid credentials. Please try again.');
       }

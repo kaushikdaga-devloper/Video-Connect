@@ -44,10 +44,9 @@ const ProtectedRoute = ({ isLoggedIn, isLoading, children }) => {
   return isLoggedIn ? children : <Navigate to="/login" replace />;
 };
 
-/* ================= MAIN LAYOUT (Navbar + Footer) ================= */
+/* ================= MAIN LAYOUT ================= */
 const MainLayout = ({ isLoggedIn, setIsLoggedIn }) => (
   <div className="d-flex flex-column min-vh-100">
-    {/* ✅ PASS it to Navbar */}
     <Navbar isLoggedIn={isLoggedIn} setIsLoggedIn={setIsLoggedIn} />
     <main className="flex-grow-1" style={{ marginTop: "70px" }}>
       <Outlet />
@@ -59,15 +58,26 @@ const MainLayout = ({ isLoggedIn, setIsLoggedIn }) => (
 function App() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const API_URL = import.meta.env.VITE_API_URL;
+  const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
-  /* ================= SESSION CHECK ================= */
+  /* ================= 1. SESSION CHECK (FORCE FIX) ================= */
   useEffect(() => {
     const verifySession = async () => {
       try {
+        // 🔥 MOBILE FIX: Check localStorage first
+        const localToken = localStorage.getItem("authToken");
+        
+        // Prepare headers (Add Authorization if token exists)
+        const headers = { "Content-Type": "application/json" };
+        if (localToken) {
+           headers["Authorization"] = `Bearer ${localToken}`;
+        }
+
         const res = await fetch(`${API_URL}/me`, {
-          credentials: "include",
+          credentials: "include", 
+          headers: headers // Send the header!
         });
+
         setIsLoggedIn(res.ok);
       } catch {
         setIsLoggedIn(false);
@@ -77,53 +87,32 @@ function App() {
     };
 
     verifySession();
-  }, []);
+  }, [API_URL]);
 
-  /* ================= 2. SERVER WAKE-UP PING (HEARTBEAT) ================= */
-useEffect(() => {
-  const wakeUpBackend = async () => {
-    try {
-      // 'no-cors' is faster/lighter just for waking up
-      await fetch(`${API_URL}/health`, { mode: 'no-cors' });
-      console.log("⏰ Sent wake-up ping to backend");
-    } catch (err) {
-      // Errors are expected if network is down, silent fail is fine
-    }
-  };
+  /* ================= 2. SERVER WAKE-UP PING ================= */
+  useEffect(() => {
+    const wakeUpBackend = async () => {
+      try {
+        await fetch(`${API_URL}/health`, { mode: 'no-cors' });
+        console.log("⏰ Sent wake-up ping to backend");
+      } catch (err) {}
+    };
 
-  // 1. Ping immediately on load
-  wakeUpBackend();
-
-  // 2. Ping again every 5 minutes (300,000 milliseconds)
-  // This prevents Render from sleeping while the user is looking at the site
-  const intervalId = setInterval(wakeUpBackend, 5 * 60 * 1000);
-
-  // 3. Cleanup: Stop pinging when the user closes the tab/app
-  return () => clearInterval(intervalId);
-}, [API_URL]);
+    wakeUpBackend();
+    const intervalId = setInterval(wakeUpBackend, 5 * 60 * 1000);
+    return () => clearInterval(intervalId);
+  }, [API_URL]);
 
   return (
     <Router>
       <Routes>
-
-        {/* ================= ROUTES WITH NAVBAR ================= */}
-       {/* ✅ PASS setIsLoggedIn here */}
-<Route element={<MainLayout isLoggedIn={isLoggedIn} setIsLoggedIn={setIsLoggedIn} />}>
+        <Route element={<MainLayout isLoggedIn={isLoggedIn} setIsLoggedIn={setIsLoggedIn} />}>
           <Route path="/" element={<HomePage />} />
-
-          <Route
-            path="/login"
-            element={<Login setIsLoggedIn={setIsLoggedIn} />}
-          />
+          <Route path="/login" element={<Login setIsLoggedIn={setIsLoggedIn} />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/meeting/join" element={<JoinMeetingPage isLoggedIn={isLoggedIn} />} />
 
-          {/* Guest join form (public) */}
-          <Route
-            path="/meeting/join"
-            element={<JoinMeetingPage isLoggedIn={isLoggedIn} />}
-          />
-
-          {/* Host protected pages */}
+          {/* Protected Routes */}
           <Route
             path="/dashboard"
             element={
@@ -132,7 +121,6 @@ useEffect(() => {
               </ProtectedRoute>
             }
           />
-
           <Route
             path="/meeting/create"
             element={
@@ -141,7 +129,6 @@ useEffect(() => {
               </ProtectedRoute>
             }
           />
-
           <Route
             path="/meeting/:meeting_id/ready"
             element={
@@ -152,28 +139,12 @@ useEffect(() => {
           />
         </Route>
 
-        {/* ================= FULLSCREEN MEETING FLOW (NO NAVBAR) ================= */}
+        {/* Meeting Routes */}
+        <Route path="/meeting/:meeting_id/entry" element={<MeetingEntryPage />} />
+        <Route path="/meeting/:meeting_id" element={<MeetingRoom />} />
 
-        {/* 🚪 Gatekeeper (guests only) */}
-        <Route
-          path="/meeting/:meeting_id/entry"
-          element={<MeetingEntryPage />}
-        />
-
-        {/* ⏳ Waiting room */}
-        
-
-        {/* 🎥 ACTUAL MEETING ROOM
-            - Host lands here directly after Start
-            - Guest lands here ONLY after entry validation */}
-        <Route
-          path="/meeting/:meeting_id"
-          element={<MeetingRoom />}
-        />
-
-        {/* ================= FALLBACK ================= */}
+        {/* Fallback */}
         <Route path="*" element={<Navigate to="/" replace />} />
-
       </Routes>
     </Router>
   );

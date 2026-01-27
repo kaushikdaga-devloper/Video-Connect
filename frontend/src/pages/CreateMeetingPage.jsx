@@ -27,10 +27,17 @@ const CreateMeetingPage = ({ isLoggedIn }) => {
     setLoading(true);
 
     try {
+      // 🔥 MOBILE FIX: Manually grab the token from storage
+      const localToken = localStorage.getItem("authToken");
+
       const response = await fetch(`${API_URL}/meeting/create`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: "include",
+        headers: { 
+          'Content-Type': 'application/json',
+          // 🔥 SEND TOKEN EXPLICITLY IN HEADER (Fixes Auth Denied on Mobile)
+          ...(localToken && { 'Authorization': `Bearer ${localToken}` })
+        },
+        credentials: "include", // Keep this for web cookies
         body: JSON.stringify({
           meeting_title: meetingConfig.meetingTitle,
           meeting_passcode: meetingConfig.passcode,

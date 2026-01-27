@@ -10,8 +10,7 @@ const Dashboard = () => {
   const [loading, setLoading] = useState(true);
 
   // Use the environment variable or localhost
-  // const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
-  const API_URL = "http://localhost:8000";
+  const API_URL = import.meta.env.VITE_API_URL;
 
   /* ===============================
      FETCH USER
@@ -24,10 +23,7 @@ const Dashboard = () => {
           credentials: "include"
         });
 
-        if (!res.ok) {
-          console.error("Failed to fetch user:", res.status);
-          return;
-        }
+        if (!res.ok) return;
 
         const data = await res.json();
         setUsername(data.user?.username || "");
@@ -43,6 +39,7 @@ const Dashboard = () => {
      FETCH MEETINGS
   =============================== */
   const fetchMeetings = async () => {
+    setLoading(true);
     try {
       const res = await fetch(
         `${API_URL}/meeting/history`,
@@ -50,7 +47,6 @@ const Dashboard = () => {
       );
 
       if (!res.ok) {
-        console.error("Failed to fetch meetings:", res.status);
         setMeetings([]);
         return;
       }
@@ -96,17 +92,13 @@ const Dashboard = () => {
         }
       );
 
-      if (!res.ok) {
-        // If it's already started, that's fine, just go to the room
-        if (res.status !== 400) { 
-            alert("Failed to start meeting");
-            return;
-        }
+      // If 400, it might already be started, so we proceed
+      if (!res.ok && res.status !== 400) {
+        alert("Failed to start meeting");
+        return;
       }
 
       await fetchMeetings();
-      
-      // 🛠️ FIX 1: Navigate to the correct route (remove /room)
       navigate(`/meeting/${meeting_id}`); 
 
     } catch {
@@ -131,7 +123,7 @@ const Dashboard = () => {
         return;
       }
 
-      await fetchMeetings();
+      fetchMeetings(); // Refresh list
     } catch {
       alert("Failed to delete meeting");
     }
@@ -140,12 +132,14 @@ const Dashboard = () => {
   /* ===============================
      FILTERS
   =============================== */
+  // 'created' shows scheduled and ongoing
   const createdMeetings = meetings.filter(
-    (m) => !["ended", "expired", "deleted"].includes(m.meeting_status)
+    (m) => ["scheduled", "ongoing"].includes(m.meeting_status)
   );
 
+  // 'history' shows ended and expired
   const historyMeetings = meetings.filter(
-    (m) => ["ended", "expired"].includes(m.meeting_status)
+    (m) => ["ended", "expired", "deleted"].includes(m.meeting_status)
   );
 
   /* ===============================
@@ -181,13 +175,20 @@ const Dashboard = () => {
         {/* Main */}
         <main className="col-12 col-lg-10 px-4 py-4">
 
-          <h2 className="fw-bold mb-1">
-            👋 Hi, {username || "there"}
-          </h2>
-
-          <p className="text-muted mb-4">
-            Manage your meetings
-          </p>
+          <div className="d-flex justify-content-between align-items-center mb-4">
+            <div>
+                <h2 className="fw-bold mb-1">
+                    👋 Hi, {username || "there"}
+                </h2>
+                <p className="text-muted mb-0">
+                    Manage your meetings
+                </p>
+            </div>
+            {/* Added Refresh Button for Debugging */}
+            <button className="btn btn-outline-secondary btn-sm" onClick={fetchMeetings}>
+                ↻ Refresh List
+            </button>
+          </div>
 
           {/* Actions */}
           <div className="row g-4 mb-5">
@@ -198,9 +199,7 @@ const Dashboard = () => {
                 onClick={() => navigate("/meeting/create")}
               >
                 <h5 className="fw-bold">➕ Create Meeting</h5>
-                <p className="text-muted mb-0">
-                  Start a new meeting
-                </p>
+                <p className="text-muted mb-0">Start a new meeting</p>
               </div>
             </div>
 
@@ -211,9 +210,7 @@ const Dashboard = () => {
                 onClick={() => navigate("/meeting/join")}
               >
                 <h5 className="fw-bold">🔗 Join Meeting</h5>
-                <p className="text-muted mb-0">
-                  Join with ID or link
-                </p>
+                <p className="text-muted mb-0">Join with ID or link</p>
               </div>
             </div>
           </div>
@@ -222,15 +219,14 @@ const Dashboard = () => {
           <div className="card shadow-sm border-0">
             <div className="card-header bg-white border-0 px-4 py-3">
               <h5 className="fw-bold mb-0">
-                {activeTab === "created"
-                  ? "Created Meetings"
-                  : "Meeting History"}
+                {activeTab === "created" ? "Created Meetings" : "Meeting History"}
               </h5>
             </div>
 
             <div className="card-body p-0">
               {loading ? (
                 <div className="text-center p-5 text-muted">
+                  <div className="spinner-border spinner-border-sm me-2" role="status"></div>
                   Loading meetings...
                 </div>
               ) : (
@@ -256,7 +252,11 @@ const Dashboard = () => {
                           </td>
 
                           <td className="text-muted">
-                            {meeting.meeting_status}
+                            {meeting.meeting_status === 'ongoing' ? (
+                                <span className="badge bg-success">Live</span>
+                            ) : (
+                                <span className="badge bg-secondary">{meeting.meeting_status}</span>
+                            )}
                           </td>
 
                           <td className="text-muted">
@@ -273,9 +273,7 @@ const Dashboard = () => {
                                 {meeting.meeting_status === "scheduled" && (
                                   <button
                                     className="btn btn-success btn-sm me-2"
-                                    onClick={() =>
-                                      startMeeting(meeting.meeting_id)
-                                    }
+                                    onClick={() => startMeeting(meeting.meeting_id)}
                                   >
                                     Start
                                   </button>
@@ -284,10 +282,7 @@ const Dashboard = () => {
                                 {meeting.meeting_status === "ongoing" && (
                                   <button
                                     className="btn btn-outline-primary btn-sm me-2"
-                                    onClick={() =>
-                                        // 🛠️ FIX 2: Navigate to the correct route (remove /room)
-                                        navigate(`/meeting/${meeting.meeting_id}`)
-                                    }
+                                    onClick={() => navigate(`/meeting/${meeting.meeting_id}`)}
                                   >
                                     Join
                                   </button>
@@ -295,9 +290,7 @@ const Dashboard = () => {
 
                                 <button
                                   className="btn btn-outline-danger btn-sm"
-                                  onClick={() =>
-                                    deleteMeeting(meeting.meeting_id)
-                                  }
+                                  onClick={() => deleteMeeting(meeting.meeting_id)}
                                 >
                                   Delete
                                 </button>
@@ -305,11 +298,7 @@ const Dashboard = () => {
                             ) : (
                               <button
                                 className="btn btn-outline-secondary btn-sm"
-                                onClick={() =>
-                                  navigate(
-                                    `/meeting/${meeting.meeting_id}/ready`
-                                  )
-                                }
+                                onClick={() => navigate(`/meeting/${meeting.meeting_id}/ready`)}
                               >
                                 View
                               </button>
@@ -318,15 +307,10 @@ const Dashboard = () => {
                         </tr>
                       ))}
 
-                      {(activeTab === "created"
-                        ? createdMeetings.length === 0
-                        : historyMeetings.length === 0) && (
+                      {(activeTab === "created" ? createdMeetings : historyMeetings).length === 0 && (
                         <tr>
-                          <td
-                            colSpan="5"
-                            className="text-center text-muted p-4"
-                          >
-                            No meetings to show.
+                          <td colSpan="5" className="text-center text-muted p-4">
+                            No meetings found in this section.
                           </td>
                         </tr>
                       )}

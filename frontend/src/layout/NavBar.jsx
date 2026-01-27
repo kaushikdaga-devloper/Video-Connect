@@ -4,21 +4,43 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 const Navbar = ({ isLoggedIn, setIsLoggedIn }) => {
   const navigate = useNavigate();
 
+  const API_URL =import.meta.env.VITE_API_URL;
+  
   const handleLogout = async () => {
     try {
-      // OPTIONAL: call backend logout if you have it
-      await fetch('http://localhost:8000/logout', {
+      // 1. Clear frontend state
+      setIsLoggedIn(false);
+      // REMOVED: if (setUser) setUser(null); <--- This was crashing your code
+
+      // 2. Clear storage
+      localStorage.removeItem('user');
+      sessionStorage.removeItem('meetingData');
+
+      // 3. Call backend
+      const response = await fetch(`${API_URL}/logout`, {
         method: 'POST',
         credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+        },
       });
+
+      if (!response.ok) {
+        console.warn('Logout warning:', await response.json());
+      }
+      
+      // 4. Clear frontend cookies (safety net)
+      document.cookie = "token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
+
     } catch (err) {
       console.error('Logout error:', err);
     } finally {
-      // Frontend logout (IMPORTANT)
-      setIsLoggedIn(false);
-      navigate('/login');
+      // 5. Navigate home
+      navigate('/', { replace: true });
+      // REMOVED: window.location.reload(); 
+      // You don't need reload if setIsLoggedIn(false) works correctly!
     }
-  };
+};
 
   return (
     <nav className="navbar navbar-expand-lg navbar-light bg-white fixed-top shadow-sm">
@@ -45,10 +67,7 @@ const Navbar = ({ isLoggedIn, setIsLoggedIn }) => {
               <NavLink className="nav-link" to="/solutions">Solutions</NavLink>
             </li>
             <li className="nav-item">
-              <NavLink className="nav-link" to="/pricing">Plans & Pricing</NavLink>
-            </li>
-            <li className="nav-item">
-              <Link className="nav-link text-primary fw-bold" to="/join">
+              <Link className="nav-link text-primary fw-bold" to="meeting/join">
                 Join a Meeting
               </Link>
             </li>

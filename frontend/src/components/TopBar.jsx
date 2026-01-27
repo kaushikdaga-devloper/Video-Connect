@@ -1,173 +1,140 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
+import { FiUsers, FiWifi, FiWifiOff, FiCopy, FiShare2 } from 'react-icons/fi';
 
-const TopBar = ({
-  title = 'Meeting',
-  userRole = 'guest',
-  onLeave,
-  onToggleWaitingRoom,
-  waitingCount = 0,
-  meetingTime = 0 // in seconds
+const TopBar = ({ 
+  isHost, 
+  meetingTitle, 
+  hostName, 
+  meetingId, 
+  participantCount,
+  networkStatus,
+  onCopyLink,
+  onInvite,
+  startedAt,
+  elapsedSeconds
 }) => {
-  const [time, setTime] = useState(meetingTime);
-  const [showMeetingInfo, setShowMeetingInfo] = useState(false);
-
-  // Timer
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setTime(prev => prev + 1);
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, []);
-
   const formatTime = (seconds) => {
-    const hrs = Math.floor(seconds / 3600);
-    const mins = Math.floor((seconds % 3600) / 60);
-    const secs = seconds % 60;
-    
-    if (hrs > 0) {
-      return `${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-    }
-    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = seconds % 60;
+    return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
   return (
-    <div className="top-bar position-fixed top-0 start-0 w-100 bg-dark bg-opacity-90 border-bottom border-secondary" style={{ zIndex: 1040 }}>
-      <div className="container-fluid px-4">
-        <div className="d-flex align-items-center justify-content-between py-2">
-          
-          {/* Left Section: Meeting Info */}
-          <div className="d-flex align-items-center gap-4">
-            {/* Meeting Title */}
-            <div className="meeting-title">
-              <h6 className="mb-0 text-light fw-bold">
-                📹 {title}
-                {userRole === 'host' && (
-                  <span className="badge bg-primary ms-2">Host</span>
-                )}
-              </h6>
-              <small className="text-muted">
-                Meeting ID: {/* You can add meeting ID here */}
-              </small>
-            </div>
+    <div className="top-bar">
+      <div className="container-fluid">
+        <div className="row align-items-center g-2">
+          {/* Left Section - Host Info (Desktop only) */}
+          <div className="col-md-4 d-none d-md-block">
+            {isHost && (
+              <div className="d-flex align-items-center gap-3">
+                <div className="host-badge rounded-circle bg-primary bg-opacity-10 p-2 d-flex align-items-center justify-content-center">
+                  <span className="fw-semibold text-primary">H</span>
+                </div>
+                <div className="flex-grow-1">
+                  <h6 className="fw-semibold mb-0 text-truncate">{meetingTitle || "Meeting"}</h6>
+                  <small className="text-muted">Host: {hostName}</small>
+                </div>
+                <div className="d-flex gap-1">
+                  <button 
+                    className="btn btn-sm btn-outline-primary rounded-circle"
+                    onClick={onCopyLink}
+                    aria-label="Copy meeting link"
+                    title="Copy link"
+                  >
+                    <FiCopy size={16} />
+                  </button>
+                  <button 
+                    className="btn btn-sm btn-primary rounded-circle"
+                    onClick={onInvite}
+                    aria-label="Invite participants"
+                    title="Invite"
+                  >
+                    <FiShare2 size={16} />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
 
-            {/* Timer */}
-            <div className="timer d-flex align-items-center gap-2">
-              <div className="bg-dark border border-secondary rounded-pill px-3 py-1">
-                <span className="text-light fw-medium">
-                  ⏱️ {formatTime(time)}
+          {/* Center Section - Timer */}
+          <div className="col-12 col-md-4 d-flex justify-content-center">
+            {startedAt && (
+              <div className="meeting-timer d-flex align-items-center gap-2">
+                <div className="rounded-circle bg-primary bg-opacity-10 p-2 d-flex align-items-center justify-content-center">
+                  <i className="bi bi-clock text-primary"></i>
+                </div>
+                <div>
+                  <div className="fw-semibold">{formatTime(elapsedSeconds)}</div>
+                  <small className="text-muted">Meeting duration</small>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Right Section - Status */}
+          <div className="col-md-4 d-none d-md-block text-end">
+            <div className="d-flex align-items-center justify-content-end gap-3">
+              {/* Participant Count */}
+              <div className="d-flex align-items-center gap-2 bg-light rounded-pill px-3 py-1">
+                <div className="rounded-circle bg-primary bg-opacity-10 p-1">
+                  <FiUsers size={16} className="text-primary" />
+                </div>
+                <span className="fw-semibold">{participantCount}</span>
+                <small className="text-muted">participants</small>
+              </div>
+              
+              {/* Network Status */}
+              <div className={`d-flex align-items-center gap-2 rounded-pill px-3 py-1 ${networkStatus === 'connected' ? 'bg-success bg-opacity-10' : 'bg-danger bg-opacity-10'}`}>
+                {networkStatus === 'connected' ? 
+                  <FiWifi size={16} className="text-success" /> : 
+                  <FiWifiOff size={16} className="text-danger" />
+                }
+                <small className={networkStatus === 'connected' ? 'text-success' : 'text-danger'}>
+                  {networkStatus === 'connected' ? 'Connected' : 'Poor Connection'}
+                </small>
+              </div>
+            </div>
+          </div>
+
+          {/* Mobile View */}
+          <div className="col-12 d-md-none">
+            <div className="d-flex justify-content-between align-items-center">
+              {/* Left: Meeting Info */}
+              <div className="d-flex align-items-center gap-2">
+                {isHost && (
+                  <button 
+                    className="btn btn-sm btn-outline-primary rounded-circle"
+                    onClick={onCopyLink}
+                    aria-label="Copy meeting link"
+                  >
+                    <FiCopy size={16} />
+                  </button>
+                )}
+                {startedAt && (
+                  <div className="d-flex align-items-center gap-1">
+                    <i className="bi bi-clock text-primary"></i>
+                    <span className="fw-semibold small">{formatTime(elapsedSeconds)}</span>
+                  </div>
+                )}
+              </div>
+              
+              {/* Center: Meeting ID */}
+              <div className="text-center">
+                <small className="text-muted d-block">Meeting ID</small>
+                <code className="small fw-semibold">{meetingId}</code>
+              </div>
+              
+              {/* Right: Participant Count */}
+              <div className="d-flex align-items-center gap-2">
+                <span className="badge bg-primary rounded-pill">
+                  <FiUsers className="me-1" size={12} /> {participantCount}
                 </span>
               </div>
             </div>
           </div>
-
-          {/* Right Section: Controls */}
-          <div className="d-flex align-items-center gap-3">
-            
-            {/* Waiting Room Button (Host only) */}
-            {userRole === 'host' && (
-              <button
-                className="btn btn-outline-light position-relative"
-                onClick={onToggleWaitingRoom}
-              >
-                🕒 Waiting Room
-                {waitingCount > 0 && (
-                  <span className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
-                    {waitingCount}
-                    <span className="visually-hidden">waiting users</span>
-                  </span>
-                )}
-              </button>
-            )}
-
-            {/* Info Button */}
-            <button
-              className="btn btn-outline-light rounded-circle"
-              onClick={() => setShowMeetingInfo(!showMeetingInfo)}
-              title="Meeting info"
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/>
-              </svg>
-            </button>
-
-            {/* Leave/End Button */}
-            <button
-              className={`btn ${userRole === 'host' ? 'btn-danger' : 'btn-outline-danger'}`}
-              onClick={onLeave}
-            >
-              {userRole === 'host' ? 'End Meeting' : 'Leave'}
-            </button>
-
-          </div>
         </div>
-
-        {/* Meeting Info Dropdown */}
-        {showMeetingInfo && (
-          <div className="meeting-info-dropdown bg-dark border border-secondary rounded-3 p-3 mt-2">
-            <div className="row">
-              <div className="col-md-6">
-                <h6 className="text-light mb-3">Meeting Information</h6>
-                <ul className="list-unstyled text-light small">
-                  <li className="mb-2">
-                    <strong>Title:</strong> {title}
-                  </li>
-                  <li className="mb-2">
-                    <strong>Duration:</strong> {formatTime(time)}
-                  </li>
-                  <li className="mb-2">
-                    <strong>Role:</strong> {userRole === 'host' ? 'Host' : 'Participant'}
-                  </li>
-                </ul>
-              </div>
-              <div className="col-md-6">
-                <h6 className="text-light mb-3">Quick Actions</h6>
-                <div className="d-grid gap-2">
-                  <button className="btn btn-outline-light btn-sm">
-                    Copy Meeting Link
-                  </button>
-                  <button className="btn btn-outline-light btn-sm">
-                    Invite People
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
-
-      <style jsx>{`
-        .top-bar {
-          backdrop-filter: blur(10px);
-          height: 70px;
-        }
-        
-        .meeting-info-dropdown {
-          animation: slideDown 0.2s ease;
-          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
-        }
-        
-        @keyframes slideDown {
-          from {
-            opacity: 0;
-            transform: translateY(-10px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-        
-        .timer {
-          background: rgba(255, 255, 255, 0.05);
-          border-radius: 20px;
-          padding: 4px 12px;
-        }
-        
-        .btn-outline-light:hover {
-          background: rgba(255, 255, 255, 0.1);
-        }
-      `}</style>
     </div>
   );
 };

@@ -1,0 +1,716 @@
+@import url('https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap');
+
+/* =========================================
+   1. VARIABLES & THEME
+   ========================================= */
+$bg-app: #000000;
+$bg-panel: #1a1a1a;
+$bg-glass: rgba(28, 28, 28, 0.85);
+$border-color: #333;
+
+$zoom-blue: #0E72ED;
+$zoom-red: #E02828;
+$zoom-green: #27ae60;
+$text-primary: #f5f5f5;
+$text-secondary: #aaaaaa;
+
+$radius-tile: 12px;
+$radius-dock: 16px;
+$glass-blur: blur(12px);
+
+/* =========================================
+   2. MAIN CONTAINER & LAYOUT
+   ========================================= */
+.zoom-master-container {
+  font-family: 'Roboto', sans-serif;
+  background-color: $bg-app;
+  color: $text-primary;
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+
+  * { box-sizing: border-box; }
+}
+
+/* Header Badge (Desktop) */
+.desktop-info-badge {
+  position: absolute;
+  top: 15px;
+  left: 20px;
+  z-index: 50;
+  background: rgba(40,40,40,0.6);
+  backdrop-filter: blur(4px);
+  padding: 6px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  color: #ccc;
+  
+  .text-success { color: $zoom-green; }
+}
+
+/* Main Body (Flex Row for Sidebar) */
+.main-body {
+  flex: 1;
+  display: flex;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+}
+
+/* =========================================
+   3. STAGE AREA & SMART GRID
+   ========================================= */
+.stage-area {
+  flex: 1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 20px;
+  /* Add padding bottom to account for dock */
+  padding-bottom: 90px;
+}
+
+.video-canvas {
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+
+/* SMART GRID ENGINE - THE COLLAGE LOGIC */
+.smart-grid-container {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  gap: 16px;
+  padding: 10px;
+  
+  /* Layout 1: Full Screen */
+  &.grid-layout-1 {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+
+  /* Layout 2: Split Screen */
+  &.grid-layout-2 {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr;
+    align-content: center;
+    max-height: 80%;
+  }
+
+  /* Layout 3-4: 2x2 Grid */
+  &.grid-layout-3, &.grid-layout-4 {
+    grid-template-columns: repeat(2, 1fr);
+    grid-template-rows: repeat(2, 1fr);
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+
+  /* Layout 5-6: 3x2 Grid */
+  &.grid-layout-5, &.grid-layout-6, &.grid-layout-many {
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(2, 1fr);
+  }
+}
+
+/* Video Tile Styling */
+.smart-tile-wrapper {
+  background: #222;
+  border-radius: $radius-tile;
+  overflow: hidden;
+  position: relative;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+  border: 2px solid transparent;
+  transition: border-color 0.2s;
+  
+  &:hover {
+    border-color: rgba(255,255,255,0.3);
+  }
+
+  /* Force video to fit container nicely */
+  .zoom-video-obj {
+    width: 100%;
+    height: 100%;
+    
+    video {
+      object-fit: cover; /* Faces fill the box */
+      width: 100%;
+      height: 100%;
+    }
+  }
+
+  /* When screen sharing, use 'contain' so text is readable */
+  .fit-contain video {
+    object-fit: contain !important;
+    background: #111;
+  }
+}
+
+/* =========================================
+   4. SPOTLIGHT & PiP MODES
+   ========================================= */
+.spotlight-mode {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  background: black;
+
+  .main-stage-video {
+    width: 100%;
+    height: 100%;
+    .zoom-video-obj video { object-fit: contain; }
+  }
+
+  .floating-pip {
+    position: absolute;
+    bottom: 20px;
+    right: 20px;
+    width: 280px;
+    height: 160px;
+    background: #333;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+    border: 1px solid rgba(255,255,255,0.2);
+    z-index: 20;
+    
+    video { object-fit: cover; }
+  }
+
+  .btn-unpin-float {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    background: rgba(0,0,0,0.6);
+    color: white;
+    border: 1px solid rgba(255,255,255,0.2);
+    padding: 8px 16px;
+    border-radius: 4px;
+    cursor: pointer;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    &:hover { background: rgba(0,0,0,0.8); }
+  }
+}
+
+/* =========================================
+   5. NAVIGATION & PAGINATION
+   ========================================= */
+.nav-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  background: rgba(50,50,50,0.8);
+  color: white;
+  border: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  cursor: pointer;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  transition: all 0.2s;
+
+  &:hover { background: #555; transform: translateY(-50%) scale(1.1); }
+  &:disabled { opacity: 0; pointer-events: none; }
+  
+  &.left { left: 20px; }
+  &.right { right: 20px; }
+}
+
+/* =========================================
+   6. DESKTOP GLASS DOCK (Bottom)
+   ========================================= */
+.dock-wrapper {
+  position: absolute;
+  bottom: 20px;
+  left: 0;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  z-index: 100;
+}
+
+.glass-toolbar {
+  background: $bg-glass;
+  backdrop-filter: $glass-blur;
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: $radius-dock;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+
+  .divider {
+    width: 1px;
+    height: 30px;
+    background: rgba(255,255,255,0.15);
+    margin: 0 8px;
+  }
+
+  .tool-btn {
+    background: transparent;
+    border: none;
+    color: #e0e0e0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 68px;
+    padding: 8px 4px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+
+    /* Icon size */
+    svg { margin-bottom: 4px; font-size: 22px; }
+    
+    /* Text size */
+    span { font-size: 11px; font-weight: 400; letter-spacing: 0.3px; }
+
+    &:hover {
+      background: rgba(255,255,255,0.1);
+      color: #fff;
+      transform: translateY(-2px);
+    }
+
+    &.active {
+      color: $zoom-blue;
+      background: rgba(14, 114, 237, 0.1);
+    }
+
+    /* Destructive/Off States */
+    &.is-off, &.end-btn {
+      color: $zoom-red;
+      &:hover { background: $zoom-red; color: white; }
+    }
+
+    /* Badges */
+    .badge-count {
+      position: absolute;
+      top: 2px; right: 10px;
+      background: #444; color: white;
+      font-size: 10px; padding: 1px 5px; border-radius: 8px;
+    }
+    .badge-dot {
+      position: absolute;
+      top: 6px; right: 20px;
+      width: 8px; height: 8px;
+      background: $zoom-red;
+      border-radius: 50%;
+    }
+  }
+}
+
+/* =========================================
+   7. RIGHT SIDEBAR
+   ========================================= */
+.right-sidebar {
+  width: 360px;
+  background: $bg-panel;
+  border-left: 1px solid $border-color;
+  display: flex;
+  flex-direction: column;
+  z-index: 90;
+  animation: slideInRight 0.3s ease-out;
+
+  .sidebar-header {
+    height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px;
+    border-bottom: 1px solid $border-color;
+    h5 { margin: 0; font-size: 16px; font-weight: 500; }
+    .close-btn { background: none; border: none; color: #999; cursor: pointer; font-size: 18px; }
+  }
+
+  .sidebar-content-scroll {
+    flex: 1;
+    overflow-y: auto;
+  }
+}
+
+@keyframes slideInRight {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+/* =========================================
+   8. MOBILE SPECIFIC OVERRIDES
+   ========================================= */
+@media (max-width: 768px) {
+  
+  /* Reset Desktop Padding */
+  .stage-area {
+    padding: 0; 
+    padding-bottom: 70px; /* Space for FAB */
+  }
+
+  /* Mobile Grid Logic */
+  .smart-grid-container {
+    padding: 8px;
+    gap: 8px;
+
+    &.grid-layout-2 {
+      /* Mobile: Stack 2 users vertically */
+      grid-template-columns: 1fr;
+      grid-template-rows: 1fr 1fr;
+      max-height: 100%;
+    }
+    &.grid-layout-3, &.grid-layout-4 {
+      /* Mobile: 2x2 grid */
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+    }
+  }
+
+  /* Mobile Header */
+  .mobile-header {
+    height: 56px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 16px;
+    background: rgba(20,20,20,0.95);
+    border-bottom: 1px solid #333;
+    z-index: 50;
+
+    .header-center { font-weight: 600; font-size: 14px; }
+    .btn-end-sm {
+      background: rgba(224, 40, 40, 0.2);
+      color: $zoom-red;
+      border: none;
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-weight: 700;
+      font-size: 12px;
+    }
+  }
+
+  /* Floating Action Buttons (FAB) */
+  .mobile-fab-container {
+    position: absolute;
+    bottom: 80px; /* Above Bottom Nav */
+    left: 0;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    gap: 40px;
+    z-index: 150;
+
+    .fab {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      background: #333;
+      border: 1px solid rgba(255,255,255,0.1);
+      color: white;
+      font-size: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 6px 16px rgba(0,0,0,0.5);
+      
+      &.off {
+        background: $zoom-red;
+        color: white;
+        border-color: $zoom-red;
+      }
+    }
+  }
+
+  /* Bottom Nav Bar */
+  .mobile-nav-bar {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 64px;
+    background: #141414;
+    border-top: 1px solid #333;
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    z-index: 200;
+
+    .nav-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      color: #999;
+      font-size: 10px;
+      cursor: pointer;
+      svg { font-size: 22px; margin-bottom: 2px; }
+      
+      &.text-success { color: $zoom-green; }
+    }
+  }
+
+  /* Mobile Sheet (Drawer) */
+  .mobile-sheet-overlay {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.6);
+    z-index: 300;
+  }
+
+  .mobile-sheet {
+    position: absolute;
+    bottom: 0;
+    width: 100%;
+    height: 85%;
+    background: #1a1a1a;
+    border-top-left-radius: 16px;
+    border-top-right-radius: 16px;
+    display: flex;
+    flex-direction: column;
+    animation: slideUp 0.3s ease-out;
+    
+    .sheet-header {
+      padding: 16px;
+      border-bottom: 1px solid #333;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      h5 { margin: 0; font-size: 16px; color: #fff; }
+      button { background: none; border: none; color: $zoom-blue; font-weight: 600; font-size: 15px; }
+    }
+    
+    .sheet-body {
+      flex: 1;
+      overflow-y: auto;
+    }
+  }
+
+  .mobile-dots {
+    position: absolute;
+    bottom: 160px; /* High enough to clear FABs */
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    
+    .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.3);
+      &.active { background: white; }
+    }
+  }
+}
+
+@keyframes slideUp {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+/* Loading Spinner */
+.waiting-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #666;
+  gap: 10px;
+}
+
+@import url('https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap');
+
+/* --- 1. THEME --- */
+$bg-app: #000000;
+$bg-panel: #1a1a1a;
+$bg-glass: rgba(20, 20, 20, 0.85);
+$zoom-blue: #0E72ED;
+$zoom-red: #E02828;
+$zoom-green: #27ae60;
+$zoom-warning: #f39c12;
+
+/* --- 2. LAYOUT ENGINE --- */
+.zoom-master-container {
+  font-family: 'Roboto', sans-serif;
+  background-color: $bg-app;
+  color: white;
+  width: 100vw; height: 100vh;
+  display: flex; flex-direction: column;
+  overflow: hidden;
+  * { box-sizing: border-box; }
+}
+
+.main-body {
+  flex: 1; display: flex; height: 100%; position: relative;
+}
+
+/* --- 3. VIDEO GRID (COLLAGE) --- */
+.stage-area {
+  flex: 1; position: relative;
+  display: flex; flex-direction: column;
+  padding: 10px;
+  padding-bottom: 90px; /* Space for Dock */
+}
+
+.video-canvas { width: 100%; height: 100%; position: relative; }
+
+.smart-grid-container {
+  display: grid; width: 100%; height: 100%; gap: 12px;
+  
+  /* Auto Layouts */
+  &.grid-layout-1 { grid-template-columns: 1fr; max-width: 1000px; margin: 0 auto; }
+  &.grid-layout-2 { grid-template-columns: 1fr 1fr; align-items: center; }
+  &.grid-layout-3 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; } 
+  &.grid-layout-4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+  &.grid-layout-5 { grid-template-columns: repeat(3, 1fr); grid-template-rows: 1fr 1fr; }
+  &.grid-layout-6, &.grid-layout-many { grid-template-columns: repeat(3, 1fr); grid-template-rows: 1fr 1fr; }
+}
+
+.smart-tile-wrapper {
+  background: #222; border-radius: 8px; overflow: hidden;
+  position: relative; border: 2px solid transparent;
+  &:hover { border-color: #555; }
+  
+  .zoom-video-obj { width: 100%; height: 100%; video { object-fit: cover; width:100%; height:100%; } }
+  .fit-contain video { object-fit: contain !important; background: #000; }
+}
+
+/* --- 4. SPOTLIGHT & PiP --- */
+.spotlight-mode {
+  width: 100%; height: 100%; position: relative; background: black;
+  .main-stage-video { width: 100%; height: 100%; .zoom-video-obj video { object-fit: contain; } }
+  
+  .floating-pip {
+    position: absolute; bottom: 20px; right: 20px;
+    width: 240px; height: 135px; background: #333;
+    border-radius: 8px; border: 1px solid #444; z-index: 20;
+    video { object-fit: cover; }
+  }
+  
+  .btn-unpin-float {
+    position: absolute; top: 20px; left: 20px;
+    background: rgba(0,0,0,0.6); color: white; border: 1px solid #555;
+    padding: 6px 12px; border-radius: 4px; cursor: pointer; z-index: 20;
+  }
+}
+
+/* --- 5. BOTTOM DOCK (Desktop) --- */
+.dock-wrapper {
+  position: absolute; bottom: 20px; left: 0; width: 100%;
+  display: flex; justify-content: center; z-index: 100;
+}
+
+.glass-toolbar {
+  background: $bg-glass; backdrop-filter: blur(12px);
+  border: 1px solid rgba(255,255,255,0.1); border-radius: 12px;
+  padding: 8px 16px; display: flex; align-items: center; gap: 8px;
+  
+  .divider { width: 1px; height: 32px; background: rgba(255,255,255,0.2); margin: 0 8px; }
+
+  .tool-btn {
+    background: transparent; border: none; color: #ccc;
+    display: flex; flex-direction: column; align-items: center;
+    min-width: 65px; cursor: pointer; padding: 6px; border-radius: 8px; position: relative;
+    
+    span { font-size: 11px; margin-top: 4px; }
+    &:hover { background: rgba(255,255,255,0.1); color: white; }
+    &.active { color: $zoom-blue; }
+    &.is-off, &.end-btn { color: $zoom-red; &:hover { background: $zoom-red; color: white; } }
+    
+    /* BADGES */
+    .badge-count { 
+      position: absolute; top: 0; right: 10px; background: #444; 
+      font-size: 9px; padding: 1px 4px; border-radius: 4px; 
+    }
+    .badge-alert {
+      position: absolute; top: -5px; right: 5px; background: $zoom-red;
+      color: white; font-size: 10px; padding: 2px 6px; border-radius: 10px;
+      font-weight: bold; border: 1px solid #000; animation: pulse 2s infinite;
+    }
+    .badge-dot { position: absolute; top: 5px; right: 15px; width: 8px; height: 8px; background: $zoom-red; border-radius: 50%; }
+    .badge-dot-warning { position: absolute; top: 5px; right: 15px; width: 8px; height: 8px; background: $zoom-warning; border-radius: 50%; }
+  }
+}
+
+/* --- 6. RIGHT SIDEBAR (Desktop) --- */
+.right-sidebar {
+  width: 350px; background: $bg-panel; border-left: 1px solid #333;
+  display: flex; flex-direction: column; z-index: 90;
+  
+  .sidebar-header {
+    height: 60px; padding: 0 16px; display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 1px solid #333; h5 { margin: 0; font-size: 16px; }
+    .close-btn { background: none; border: none; color: #999; cursor: pointer; }
+  }
+  
+  .waiting-room-banner {
+    background: #c0392b; color: white; padding: 10px; font-size: 13px;
+    cursor: pointer; display: flex; align-items: center; gap: 8px; font-weight: bold;
+    &:hover { background: #e74c3c; }
+  }
+  
+  .sidebar-content-scroll { flex: 1; overflow-y: auto; }
+}
+
+/* --- 7. PAGINATION ARROWS --- */
+.nav-arrow {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  background: rgba(0,0,0,0.6); color: white; border: none;
+  width: 40px; height: 40px; border-radius: 50%; cursor: pointer; z-index: 30;
+  &:hover { background: #444; }
+  &.left { left: 10px; } &.right { right: 10px; }
+  &:disabled { opacity: 0; pointer-events: none; }
+}
+
+/* --- 8. MOBILE SPECIFIC --- */
+@media (max-width: 768px) {
+  .stage-area { padding: 0; padding-bottom: 80px; }
+  .smart-grid-container { gap: 2px; &.grid-layout-2 { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
+  
+  .mobile-header {
+    height: 56px; display: flex; justify-content: space-between; align-items: center;
+    padding: 0 16px; background: #111; z-index: 50; position: relative;
+    .btn-end-sm { color: $zoom-red; background: rgba(224,40,40,0.2); border: none; padding: 6px 12px; border-radius: 4px; font-weight: bold; }
+    .mobile-alert-dot { width: 8px; height: 8px; background: $zoom-red; border-radius: 50%; margin-left: 8px; display: inline-block; }
+  }
+  
+  .mobile-fab-container {
+    position: absolute; bottom: 70px; width: 100%; display: flex; justify-content: center; gap: 30px; z-index: 150;
+    .fab { width: 56px; height: 56px; border-radius: 50%; background: #333; border: 1px solid #555; color: white; font-size: 24px; box-shadow: 0 4px 10px rgba(0,0,0,0.5); &.off { background: $zoom-red; border-color: $zoom-red; } }
+  }
+  
+  .mobile-nav-bar {
+    position: fixed; bottom: 0; width: 100%; height: 60px; background: #111; border-top: 1px solid #333;
+    display: flex; justify-content: space-around; align-items: center; z-index: 200;
+    .nav-item { 
+      display: flex; flex-direction: column; align-items: center; color: #999; font-size: 10px; position: relative;
+      svg { font-size: 20px; margin-bottom: 2px; }
+      &.text-success { color: $zoom-green; }
+      .nav-dot { position: absolute; top: 0; right: 5px; width: 6px; height: 6px; background: $zoom-red; border-radius: 50%; }
+      .nav-alert-badge { position: absolute; top: -5px; right: -5px; background: $zoom-red; color: white; font-size: 10px; padding: 1px 4px; border-radius: 4px; }
+    }
+  }
+  
+  .mobile-sheet-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 300; }
+  .mobile-sheet {
+    position: absolute; bottom: 0; width: 100%; height: 90%; background: #1a1a1a;
+    border-radius: 16px 16px 0 0; display: flex; flex-direction: column; animation: slideUp 0.3s;
+    .sheet-header { padding: 16px; border-bottom: 1px solid #333; display: flex; justify-content: space-between; h5 { margin: 0; } button { background: none; border: none; color: $zoom-blue; } }
+    .sheet-body { flex: 1; overflow-y: auto; }
+  }
+}
+
+@keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }

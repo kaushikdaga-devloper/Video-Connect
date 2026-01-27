@@ -1,66 +1,218 @@
-// backend/app.js
 const express = require("express");
 require("dotenv").config();
 const cors = require("cors");
 const mongoose = require("mongoose");
 const cookieParser = require("cookie-parser");
 const http = require("http");
+const { Server } = require("socket.io");
 
 const app = express();
 const server = http.createServer(app);
 
 /* ===============================
-   1. GLOBAL MIDDLEWARE
+   CORS CONFIGURATION (ALLOW ALL)
 ================================ */
-app.use(
-  cors({
-    origin: "http://localhost:5173", // frontend URL (Vite)
-    credentials: true,
-    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-  })
-);
+const corsOptions = {
+  origin: true, 
+  credentials: true,
+  methods: ["GET", "POST", "PUT", "DELETE"]
+};
 
+app.use(cors(corsOptions));
 app.use(express.json());
 app.use(cookieParser());
 
 /* ===============================
-   2. DATABASE CONNECTION
+   SOCKET.IO SETUP
 ================================ */
-async function connectDB() {
-  try {
-    await mongoose.connect(
-      "mongodb+srv://kaushikdaga:kaushikdaga07@cluster0.czz4pr5.mongodb.net/videoConnect"
-    );
-    console.log("✅ Database connected");
-  } catch (err) {
-    console.error("❌ Database connection failed:", err);
-    process.exit(1);
-  }
-}
+const io = new Server(server, {
+  cors: corsOptions
+});
 
-connectDB();
+app.set("io", io);
 
-/* ===============================
-   3. ROUTES
-================================ */
-app.use(require("./routes/authRoute"));
+// Store meeting hosts for quick validation
+const meetingHosts = new Map();
 
-/* ===============================
-   4. HEALTH CHECK (IMPORTANT)
-================================ */
-app.get("/health", (req, res) => {
-  res.json({
-    status: "ok",
-    service: "VideoConnect Backend",
-    time: new Date().toISOString(),
+io.on("connection", (socket) => {
+  console.log("⚡ Socket connected:", socket.id);
+
+  /* 1. JOIN SIGNALING CHANNEL WITH METADATA */
+  socket.on("join_signaling", (data) => {
+    const { meeting_id, participantId, name, isHost, userId } = data;
+
+    if (meeting_id) {
+      socket.join(meeting_id);
+      socket.meeting_id = meeting_id;
+      socket.participantId = participantId;
+      socket.userId = userId;
+      socket.isHost = isHost;
+      socket.name = name;
+
+      // 🔥 FIX: Always update the host mapping on new connection
+      if (isHost && userId) {
+        console.log(`👑 Host Registered for ${meeting_id}: ${userId}`);
+        meetingHosts.set(meeting_id, userId);
+      }
+
+      console.log(`🔗 Socket ${socket.id} (${name}) joined room: ${meeting_id} [Host: ${isHost}]`);
+    } else {
+      console.error("❌ Join signaling failed: No meeting_id provided");
+    }
+  });
+
+  /* 2. CHAT MESSAGING */
+  socket.on("chat_message", ({ meeting_id, message }) => {
+    io.to(meeting_id).emit("chat_message", message);
+  });
+
+  /* 3. HOST CONTROLS (With Validation) */
+  const verifyHost = (socket, meeting_id) => {
+    // 1. Check if socket claims to be host
+    if (!socket.isHost) {
+        console.log(`⚠️ Denied: Socket ${socket.id} is not marked as host.`);
+        return false;
+    }
+    
+    // 2. Check against stored host ID
+    const storedHostId = meetingHosts.get(meeting_id);
+    
+    // 🔥 DEBUG LOG: See why it fails
+    console.log(`🔍 Verifying Host: Socket UserID [${socket.userId}] vs Stored HostID [${storedHostId}]`);
+
+    if (storedHostId && storedHostId === socket.userId) {
+      return true;
+    }
+    
+    return false;
+  };
+
+  // Mute Individual Participant
+  socket.on("mute_participant", ({ meeting_id, participantId, mute }) => {
+    if (verifyHost(socket, meeting_id)) {
+      io.to(meeting_id).emit("mute_request", {
+        participantId,
+        mute,
+        timestamp: Date.now()
+      });
+      console.log(`🔇 Host muted participant ${participantId} in ${meeting_id}`);
+    }
+  });
+
+  // Stop Video for Individual Participant
+  socket.on("toggle_video", ({ meeting_id, participantId, videoOff }) => {
+    if (verifyHost(socket, meeting_id)) {
+      io.to(meeting_id).emit("video_toggle", {
+        participantId,
+        videoOff,
+        timestamp: Date.now()
+      });
+      console.log(`📷 Host toggled video for ${participantId} in ${meeting_id}`);
+    }
+  });
+
+  // MUTE ALL
+  socket.on("mute_all", ({ meeting_id, allowUnmute }) => {
+    if (verifyHost(socket, meeting_id)) {
+      io.to(meeting_id).emit("mute_all_request", {
+        allowUnmute,
+        timestamp: Date.now()
+      });
+      console.log(`🔇 Host muted all in ${meeting_id}`);
+    }
+  });
+
+  // STOP VIDEO ALL
+  socket.on("stop_video_all", ({ meeting_id }) => {
+    if (verifyHost(socket, meeting_id)) {
+      io.to(meeting_id).emit("video_stop_all_request", {
+        timestamp: Date.now()
+      });
+      console.log(`📷 Host stopped all video in ${meeting_id}`);
+    }
+  });
+
+  // Kick Participant
+  socket.on("kick_participant", ({ meeting_id, participantId }) => {
+    if (verifyHost(socket, meeting_id)) {
+      console.log(`🚫 Kick requested for ${participantId} in ${meeting_id}`);
+      
+      io.to(meeting_id).emit("kicked", {
+        participantId,
+        message: "You have been removed from the meeting by the host."
+      });
+
+      io.to(meeting_id).emit("participant_kicked", {
+        participantId,
+        name: socket.name || "Participant"
+      });
+    }
+  });
+
+  // Disable/Enable Chat
+  socket.on("chat_disabled", ({ meeting_id, disabled }) => {
+    if (verifyHost(socket, meeting_id)) {
+      io.to(meeting_id).emit("chat_disabled", { disabled });
+      console.log(`💬 Host ${disabled ? 'disabled' : 'enabled'} chat in ${meeting_id}`);
+    }
+  });
+
+  /* 4. WAITING ROOM EVENTS */
+  socket.on("waiting_participant_left", ({ meeting_id, participant_id }) => {
+    io.to(meeting_id).emit("waiting_participant_left", { participant_id });
+  });
+
+  /* 5. END MEETING (Cleanup) */
+  socket.on("end_meeting", ({ meeting_id }) => {
+      if (verifyHost(socket, meeting_id)) {
+          console.log(`🛑 Meeting Ended by Host: ${meeting_id}`);
+          meetingHosts.delete(meeting_id); // 🔥 Only delete here!
+          io.to(meeting_id).emit("meeting_ended");
+      }
+  });
+
+  /* 6. DISCONNECT HANDLING */
+  socket.on("disconnect", () => {
+    console.log("❌ Socket disconnected:", socket.id);
+    
+    if (socket.meeting_id) {
+      io.to(socket.meeting_id).emit("participant_left", socket.participantId);
+      
+      // 🔥 CRITICAL FIX: DO NOT DELETE HOST ON DISCONNECT
+      // This prevents React StrictMode from killing the meeting permissions.
+      // if (socket.isHost) {
+      //   meetingHosts.delete(socket.meeting_id); 
+      // }
+    }
+  });
+
+  socket.on("error", (error) => {
+    console.error("Socket error:", error);
   });
 });
 
 /* ===============================
-   5. SERVER START
+   DATABASE & SERVER START
 ================================ */
-const PORT = process.env.PORT || 8000;
+mongoose.connect(process.env.MONGO_URI)
+  .then(() => console.log("✅ MongoDB connected"))
+  .catch(err => {
+    console.error("❌ MongoDB error:", err);
+    process.exit(1);
+  });
 
-server.listen(PORT, "0.0.0.0", () => {
-  console.log(`🚀 Server running on port ${PORT}`);
+try {
+    app.use(require("./routes/authRoute")); 
+} catch (e) {
+    console.warn("⚠️ Warning: authRoute not found or failed to load.", e.message);
+}
+
+app.get("/health", (req, res) => {
+  res.json({ status: "ok", timestamp: new Date().toISOString() });
+});
+
+const PORT = process.env.PORT || 8000;
+server.listen(PORT, () => {
+  console.log(`🚀 Backend running on port ${PORT}`);
+  console.log(`🔌 Socket.io ready for connections`);
 });

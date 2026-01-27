@@ -57,7 +57,7 @@ const meetingSchema = new mongoose.Schema(
 
     max_duration_seconds: {
       type: Number,
-      default: 60 * 60,
+      default: 60 * 60*2,
     },
 
     ended_reason: {

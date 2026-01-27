@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import '../styles/AuthStyles.css';
+const API_URL =import.meta.env.VITE_API_URL;
 
 const Login = ({ setIsLoggedIn }) => {   // ✅ ACCEPT PROP
   const navigate = useNavigate();
@@ -18,7 +19,7 @@ const Login = ({ setIsLoggedIn }) => {   // ✅ ACCEPT PROP
     setLoading(true);
 
     try {
-      const response = await fetch('http://localhost:8000/login', {
+      const response = await fetch(`${API_URL}/login`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -30,9 +31,8 @@ const Login = ({ setIsLoggedIn }) => {   // ✅ ACCEPT PROP
       const data = await response.json();
 
       if (response.ok) {
-        setIsLoggedIn(true);            // ✅ UPDATE APP STATE
-        navigate('/dashboard');
-        alert('Login successful!');
+        setIsLoggedIn(true);        
+        navigate('/dashboard');    // ✅ UPDATE APP STATE
       } else {
         setError(data.message || 'Invalid credentials. Please try again.');
       }

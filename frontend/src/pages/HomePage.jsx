@@ -49,7 +49,7 @@ const HomePage = () => {
         <div className="container py-5">
           <div className="text-center mb-5">
             <h2 className="fw-bold">Everything you need to work better</h2>
-            <p className="text-muted">Simple to use, difficult to live without.</p>
+            <p className="text-muted">Simple to use.</p>
           </div>
           
           <div className="row g-4">
@@ -92,7 +92,7 @@ const HomePage = () => {
         <div className="stats-section shadow-lg">
           <div className="row text-center">
             <div className="col-md-4">
-              <h2 className="fw-bold">10M+</h2>
+              <h2 className="fw-bold">Free</h2>
               <p className="mb-0 opacity-75">Daily Meetings</p>
             </div>
             <div className="col-md-4">
@@ -100,8 +100,8 @@ const HomePage = () => {
               <p className="mb-0 opacity-75">Uptime SLA</p>
             </div>
             <div className="col-md-4">
-              <h2 className="fw-bold">190+</h2>
-              <p className="mb-0 opacity-75">Countries Reached</p>
+              
+              <p className="mb-0 opacity-75">Now In India</p>
             </div>
           </div>
         </div>

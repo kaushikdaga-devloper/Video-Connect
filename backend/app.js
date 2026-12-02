@@ -26,8 +26,21 @@ const server = http.createServer(app);
 /* ===============================
    CORS CONFIGURATION (CRITICAL FIX)
 ================================ */
+const allowedOrigins = (
+  process.env.FRONTEND_URLS || "http://localhost:5173"
+)
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
 const corsOptions = {
-  origin: true, // Dynamically allows the request origin
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+
+    return callback(new Error("Origin is not allowed by CORS"));
+  },
   credentials: true, // Allow Cookies
   methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
   // 🔥 MOBILE FIX: Explicitly allow the Authorization header

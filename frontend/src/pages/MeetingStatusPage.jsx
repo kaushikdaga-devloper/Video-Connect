@@ -10,8 +10,7 @@ import {
   FiShield, 
   FiClock
 } from "react-icons/fi"; 
-
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+import { API_URL, getAuthHeaders } from "../utils/api";
 
 const MeetingStatusPage = () => {
   const { meeting_id } = useParams();
@@ -20,6 +19,8 @@ const MeetingStatusPage = () => {
   const [meeting, setMeeting] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [actionLoading, setActionLoading] = useState(false);
   
   // Copy States
   const [copiedId, setCopiedId] = useState(false);
@@ -28,9 +29,12 @@ const MeetingStatusPage = () => {
 
   useEffect(() => {
     const fetchStatus = async () => {
+      setLoading(true);
+      setError("");
       try {
         const res = await fetch(`${API_URL}/meeting/${meeting_id}/status`, {
           credentials: "include",
+          headers: getAuthHeaders(),
         });
 
         if (!res.ok) throw new Error("Failed to fetch meeting status");
@@ -62,51 +66,81 @@ const MeetingStatusPage = () => {
   };
 
   const formatDate = (dateString) => {
-    if (!dateString) return "Just now";
+    if (!dateString) return "Not recorded";
     return new Date(dateString).toLocaleDateString(undefined, {
       weekday: 'short', year: 'numeric', month: 'short', day: 'numeric',
       hour: '2-digit', minute: '2-digit'
     });
   };
 
-  // ✅ FIXED: Handle Start Meeting Logic
   const handleStartMeeting = async () => {
+    if (meeting.meeting_status === "ongoing") {
+      navigate(`/meeting/${meeting_id}`);
+      return;
+    }
+
+    if (meeting.meeting_status !== "scheduled") return;
+
+    setActionLoading(true);
+    setActionError("");
     try {
-        // 1. Set Status to ONGOING (Ignore 400 if already started)
-        const startRes = await fetch(`${API_URL}/meeting/${meeting_id}/start`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include'
-        });
+      const startRes = await fetch(`${API_URL}/meeting/${meeting_id}/start`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+      });
+      const startData = await startRes.json();
+      if (startRes.status === 409) {
+        navigate(`/meeting/${meeting_id}`);
+        return;
+      }
+      if (!startRes.ok) {
+        throw new Error(startData.message || "Unable to start this meeting");
+      }
 
-        // 2. Fetch Token Immediately (Pre-fetch)
-        const tokenRes = await fetch(`${API_URL}/meeting/${meeting_id}/token`, {
-            method: 'GET',
-            credentials: 'include'
-        });
+      const tokenRes = await fetch(`${API_URL}/meeting/${meeting_id}/token`, {
+        credentials: "include",
+        headers: getAuthHeaders(),
+      });
+      const tokenData = await tokenRes.json();
+      if (!tokenRes.ok || !tokenData.token) {
+        throw new Error(tokenData.message || "Meeting started, but room access could not be prepared");
+      }
 
-        const tokenData = await tokenRes.json();
-
-        if (tokenRes.ok && tokenData.token) {
-            // 3a. Success! Go to Room with Token (Direct Entry)
-            console.log("✅ Token fetched! Entering Room...");
-            navigate(`/meeting/${meeting_id}`, { 
-                state: { 
-                    livekitToken: tokenData.token, 
-                    isHost: true,
-                    livekitUrl: tokenData.livekitUrl 
-                } 
-            });
-        } else {
-            // 3b. Fallback: If token fetch fails, go to Room anyway (it will try to recover)
-            console.warn("⚠️ Token fetch failed, attempting fallback entry...");
-            navigate(`/meeting/${meeting_id}`, { state: { isHost: true } });
-        }
-
+      navigate(`/meeting/${meeting_id}`, {
+        state: {
+          livekitToken: tokenData.token,
+          isHost: true,
+          livekitUrl: tokenData.livekitUrl,
+        },
+      });
     } catch (err) {
-        console.error("Start Error:", err);
-        // Always navigate to room for Host, don't leave them stuck here
-        navigate(`/meeting/${meeting_id}`, { state: { isHost: true } });
+      setActionError(err.message || "Unable to start this meeting");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleRecreateMeeting = async () => {
+    setActionLoading(true);
+    setActionError("");
+    try {
+      const res = await fetch(`${API_URL}/meeting/${meeting_id}/recreate`, {
+        method: "POST",
+        credentials: "include",
+        headers: getAuthHeaders(),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.message || "Unable to create a similar meeting");
+      }
+
+      navigate(`/meeting/${data.meeting_id}/ready`);
+    } catch (err) {
+      setActionError(err.message || "Unable to create a similar meeting");
+    } finally {
+      setActionLoading(false);
     }
   };
 
@@ -130,31 +164,44 @@ const MeetingStatusPage = () => {
   const meetingLink = meeting.meeting_passcode 
     ? `${window.location.origin}/meeting/join?meetingId=${meeting_id}&passcode=${meeting.meeting_passcode}`
     : `${window.location.origin}/meeting/join?meetingId=${meeting_id}`;
-
+  const isFinished = ["ended", "expired", "deleted"].includes(meeting.meeting_status);
+  const statusLabel = {
+    scheduled: "Scheduled",
+    ongoing: "In progress",
+    ended: "Ended",
+    expired: "Expired",
+    deleted: "Deleted",
+  }[meeting.meeting_status] || meeting.meeting_status;
+  const formatDuration = (seconds) => {
+    if (seconds == null || !Number.isFinite(Number(seconds))) return "Not recorded";
+    if (Number(seconds) < 60) return "<1 min";
+    const minutes = Math.floor(Number(seconds) / 60);
+    const hours = Math.floor(minutes / 60);
+    const remainingMinutes = minutes % 60;
+    return hours > 0 ? `${hours}h ${remainingMinutes}m` : `${remainingMinutes}m`;
+  };
   return (
-    <div className="container-fluid min-vh-100 d-flex justify-content-center align-items-center bg-light py-5">
-      <div className="card shadow-lg border-0 p-4" style={{ maxWidth: "600px", width: "100%", borderRadius: "20px" }}>
+    <div className="container-fluid min-vh-100 d-flex justify-content-center align-items-start bg-light py-4 py-md-5">
+      <div className="card shadow-lg border-0 p-3 p-md-4" style={{ maxWidth: "760px", width: "100%", borderRadius: "20px" }}>
         
         {/* HEADER */}
         <div className="text-center mb-4">
           <h2 className="fw-bold mb-2">{meeting.meeting_title}</h2>
           <div className="d-flex justify-content-center gap-2">
-            <span className="badge bg-warning text-dark px-3 py-2 rounded-pill d-flex align-items-center gap-2">
-              <FiClock /> Waiting to Start
+            <span className={`badge ${isFinished ? "bg-secondary" : meeting.meeting_status === "ongoing" ? "bg-success" : "bg-warning text-dark"} px-3 py-2 rounded-pill d-flex align-items-center gap-2`}>
+              <FiClock /> {statusLabel}
             </span>
-            {meeting.join_policy === 'waiting_room' && (
-              <span className="badge bg-info text-dark px-3 py-2 rounded-pill d-flex align-items-center gap-2">
-                <FiShield /> Waiting Room On
+            <span className="badge bg-info text-dark px-3 py-2 rounded-pill d-flex align-items-center gap-2">
+                <FiShield /> {meeting.join_policy === "waiting_room" ? "Waiting room" : "Open access"}
               </span>
-            )}
           </div>
           <p className="text-muted small mt-3">
              <FiCalendar className="me-1"/> Created: {formatDate(meeting.createdAt)}
           </p>
         </div>
 
-        {/* 📋 INVITE DETAILS */}
-        <div className="bg-light border rounded-4 p-4 mb-4">
+        {!isFinished && (
+          <div className="bg-light border rounded-4 p-3 p-md-4 mb-4">
             <label className="text-muted small fw-bold mb-3 text-uppercase d-block border-bottom pb-2">
               Invite Details
             </label>
@@ -200,15 +247,50 @@ const MeetingStatusPage = () => {
                     </div>
                 )}
             </div>
-        </div>
+          </div>
+        )}
+
+        {isFinished && (
+          <div className="bg-light border rounded-4 p-3 p-md-4 mb-4">
+            <p className="fw-semibold mb-3">
+              This meeting is finished and cannot be started again. Create a new meeting with the same settings to meet again.
+            </p>
+            <div className="row g-3">
+              <div className="col-6 col-md-4">
+                <small className="text-muted d-block">Participants joined</small>
+                <span className="fw-semibold">{meeting.participant_count ?? 0}</span>
+              </div>
+              <div className="col-6 col-md-4">
+                <small className="text-muted d-block">Peak at once</small>
+                <span className="fw-semibold">{meeting.peak_participant_count ?? 0}</span>
+              </div>
+              <div className="col-6 col-md-4">
+                <small className="text-muted d-block">Duration</small>
+                <span className="fw-semibold">{formatDuration(meeting.duration_seconds)}</span>
+              </div>
+              <div className="col-6 col-md-4">
+                <small className="text-muted d-block">Ended</small>
+                <span className="fw-semibold">{formatDate(meeting.ended_at)}</span>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* ACTIONS */}
         <div className="d-grid gap-3">
+            {actionError && <div className="alert alert-danger mb-0" role="alert">{actionError}</div>}
             <button
-                className="btn btn-success btn-lg rounded-pill shadow-sm fw-bold py-3"
-                onClick={handleStartMeeting} 
+                className={`btn ${isFinished ? "btn-primary" : "btn-success"} btn-lg rounded-pill shadow-sm fw-bold py-3`}
+                onClick={isFinished ? handleRecreateMeeting : handleStartMeeting}
+                disabled={actionLoading}
             >
-                Start Meeting Now
+                {actionLoading
+                  ? "Please wait..."
+                  : isFinished
+                    ? "Create similar meeting"
+                    : meeting.meeting_status === "ongoing"
+                      ? "Join meeting"
+                      : "Start meeting now"}
             </button>
             <button className="btn btn-outline-secondary rounded-pill fw-bold" onClick={() => navigate("/dashboard")}>
                 Back to Dashboard

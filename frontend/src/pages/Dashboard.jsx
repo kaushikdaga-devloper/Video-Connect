@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { API_URL, getAuthHeaders } from "../utils/api";
 
 const Dashboard = () => {
   const navigate = useNavigate();
@@ -8,9 +9,7 @@ const Dashboard = () => {
   const [meetings, setMeetings] = useState([]);
   const [activeTab, setActiveTab] = useState("created");
   const [loading, setLoading] = useState(true);
-
-  // Use the environment variable or localhost
-  const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+  const [recreatingMeetingId, setRecreatingMeetingId] = useState(null);
 
   /* ===============================
      FETCH USER
@@ -20,7 +19,8 @@ const Dashboard = () => {
       try {
         const res = await fetch(`${API_URL}/me`, {
           method: "GET",
-          credentials: "include"
+          credentials: "include",
+          headers: getAuthHeaders(),
         });
 
         if (!res.ok) return;
@@ -38,12 +38,12 @@ const Dashboard = () => {
   /* ===============================
      FETCH MEETINGS
   =============================== */
-  const fetchMeetings = async () => {
+  const fetchMeetings = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetch(
         `${API_URL}/meeting/history`,
-        { credentials: "include" }
+        { credentials: "include", headers: getAuthHeaders() }
       );
 
       if (!res.ok) {
@@ -59,25 +59,32 @@ const Dashboard = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchMeetings();
-  }, []);
+  }, [fetchMeetings]);
 
   /* ===============================
      HELPERS
   =============================== */
   const formatDuration = (seconds) => {
-    if (!seconds) return "-";
-    const mins = Math.floor(seconds / 60);
+    if (seconds == null || !Number.isFinite(Number(seconds))) return "Not recorded";
+    if (Number(seconds) < 60) return "<1 min";
+    const mins = Math.floor(Number(seconds) / 60);
     const hrs = Math.floor(mins / 60);
     const remMins = mins % 60;
-    return hrs > 0 ? `${hrs}h ${remMins}m` : `${remMins}m`;
+    if (hrs > 0) return remMins > 0 ? `${hrs}h ${remMins}m` : `${hrs}h`;
+    return `${remMins}m`;
   };
 
   const formatDate = (dateStr) =>
-    new Date(dateStr).toLocaleDateString();
+    dateStr
+      ? new Date(dateStr).toLocaleString(undefined, {
+          dateStyle: "medium",
+          timeStyle: "short",
+        })
+      : "Not recorded";
 
   /* ===============================
      HOST ACTIONS
@@ -88,21 +95,26 @@ const Dashboard = () => {
         `${API_URL}/meeting/${meeting_id}/start`,
         {
           method: "POST",
-          credentials: "include"
+          credentials: "include",
+          headers: getAuthHeaders(),
         }
       );
+      const data = await res.json();
 
-      // If 400, it might already be started, so we proceed
-      if (!res.ok && res.status !== 400) {
-        alert("Failed to start meeting");
+      if (res.status === 409) {
+        await fetchMeetings();
+        navigate(`/meeting/${meeting_id}`);
         return;
+      }
+
+      if (!res.ok) {
+        throw new Error(data.message || "Failed to start meeting");
       }
 
       await fetchMeetings();
       navigate(`/meeting/${meeting_id}`); 
-
-    } catch {
-      alert("Failed to start meeting");
+    } catch (error) {
+      alert(error.message || "Failed to start meeting");
     }
   };
 
@@ -114,7 +126,8 @@ const Dashboard = () => {
         `${API_URL}/meeting/${meeting_id}`,
         {
           method: "DELETE",
-          credentials: "include"
+          credentials: "include",
+          headers: getAuthHeaders(),
         }
       );
 
@@ -126,6 +139,28 @@ const Dashboard = () => {
       fetchMeetings(); // Refresh list
     } catch {
       alert("Failed to delete meeting");
+    }
+  };
+
+  const recreateMeeting = async (meetingId) => {
+    setRecreatingMeetingId(meetingId);
+    try {
+      const res = await fetch(`${API_URL}/meeting/${meetingId}/recreate`, {
+        method: "POST",
+        credentials: "include",
+        headers: getAuthHeaders(),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.message || "Unable to create a similar meeting");
+      }
+
+      navigate(`/meeting/${data.meeting_id}/ready`);
+    } catch (error) {
+      alert(error.message || "Unable to create a similar meeting");
+    } finally {
+      setRecreatingMeetingId(null);
     }
   };
 
@@ -190,6 +225,21 @@ const Dashboard = () => {
             </button>
           </div>
 
+          <div className="nav nav-pills d-lg-none mb-4" aria-label="Meeting sections">
+            <button
+              className={`nav-link flex-fill ${activeTab === "created" ? "active" : "text-dark"}`}
+              onClick={() => setActiveTab("created")}
+            >
+              Created
+            </button>
+            <button
+              className={`nav-link flex-fill ${activeTab === "history" ? "active" : "text-dark"}`}
+              onClick={() => setActiveTab("history")}
+            >
+              History
+            </button>
+          </div>
+
           {/* Actions */}
           <div className="row g-4 mb-5">
             <div className="col-12 col-md-4">
@@ -229,6 +279,91 @@ const Dashboard = () => {
                   <div className="spinner-border spinner-border-sm me-2" role="status"></div>
                   Loading meetings...
                 </div>
+              ) : activeTab === "history" ? (
+                historyMeetings.length === 0 ? (
+                  <div className="text-center p-5 text-muted">
+                    No meeting history yet. Finished meetings will appear here.
+                  </div>
+                ) : (
+                  <div className="row g-3 p-3 p-md-4">
+                    {historyMeetings.map((meeting) => (
+                      <div className="col-12 col-xl-6" key={meeting.meeting_id}>
+                        <article className="h-100 rounded-4 border p-3 p-md-4">
+                          <div className="d-flex justify-content-between align-items-start gap-3 mb-3">
+                            <div className="min-w-0">
+                              <h6 className="fw-bold text-break mb-1">
+                                {meeting.meeting_title || "Untitled meeting"}
+                              </h6>
+                              <span className="small text-muted">
+                                ID: {meeting.meeting_id}
+                              </span>
+                            </div>
+                            <span className="badge bg-secondary flex-shrink-0">
+                              {meeting.meeting_status === "ended"
+                                ? "Ended"
+                                : meeting.meeting_status === "expired"
+                                  ? "Expired"
+                                  : "Deleted"}
+                            </span>
+                          </div>
+
+                          <div className="row g-3 mb-4">
+                            <div className="col-6 col-md-4">
+                              <div className="small text-muted">Meeting access</div>
+                              <div className="fw-semibold">
+                                {meeting.join_policy === "waiting_room" ? "Waiting room" : "Open"}
+                              </div>
+                            </div>
+                            <div className="col-6 col-md-4">
+                              <div className="small text-muted">Participants</div>
+                              <div className="fw-semibold">
+                                {meeting.participant_count ?? 0}
+                              </div>
+                            </div>
+                            <div className="col-6 col-md-4">
+                              <div className="small text-muted">Peak at once</div>
+                              <div className="fw-semibold">
+                                {meeting.peak_participant_count ?? 0}
+                              </div>
+                            </div>
+                            <div className="col-6 col-md-4">
+                              <div className="small text-muted">Duration</div>
+                              <div className="fw-semibold">
+                                {formatDuration(meeting.duration_seconds)}
+                              </div>
+                            </div>
+                            <div className="col-12 col-md-8">
+                              <div className="small text-muted">
+                                {meeting.ended_at ? "Ended" : "Created"}
+                              </div>
+                              <div className="fw-semibold">
+                                {formatDate(meeting.ended_at || meeting.createdAt)}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="d-flex flex-column flex-sm-row gap-2">
+                            <button
+                              className="btn btn-primary flex-grow-1"
+                              onClick={() => recreateMeeting(meeting.meeting_id)}
+                              disabled={recreatingMeetingId !== null}
+                            >
+                              {recreatingMeetingId === meeting.meeting_id
+                                ? "Creating..."
+                                : "Create similar meeting"}
+                            </button>
+                            <button
+                              className="btn btn-outline-secondary"
+                              onClick={() => navigate(`/meeting/${meeting.meeting_id}/ready`)}
+                            >
+                              Details
+                            </button>
+                          </div>
+                        </article>
+                      </div>
+                    ))}
+                  </div>
+                )
               ) : (
                 <div className="table-responsive">
                   <table className="table table-hover mb-0 align-middle">
@@ -237,25 +372,22 @@ const Dashboard = () => {
                         <th className="px-4">Meeting</th>
                         <th>Status</th>
                         <th>Date</th>
-                        <th>Duration</th>
+                        <th>Access</th>
                         <th className="text-end px-4">Action</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {(activeTab === "created"
-                        ? createdMeetings
-                        : historyMeetings
-                      ).map((meeting) => (
+                      {createdMeetings.map((meeting) => (
                         <tr key={meeting.meeting_id}>
                           <td className="px-4 fw-medium">
                             {meeting.meeting_title}
                           </td>
 
                           <td className="text-muted">
-                            {meeting.meeting_status === 'ongoing' ? (
+                            {meeting.meeting_status === "ongoing" ? (
                                 <span className="badge bg-success">Live</span>
                             ) : (
-                                <span className="badge bg-secondary">{meeting.meeting_status}</span>
+                                <span className="badge bg-secondary">Scheduled</span>
                             )}
                           </td>
 
@@ -264,53 +396,42 @@ const Dashboard = () => {
                           </td>
 
                           <td className="text-muted">
-                            {formatDuration(meeting.duration_seconds)}
+                            {meeting.join_policy === "waiting_room" ? "Waiting room" : "Open"}
                           </td>
 
                           <td className="text-end px-4">
-                            {activeTab === "created" ? (
-                              <>
-                                {meeting.meeting_status === "scheduled" && (
-                                  <button
-                                    className="btn btn-success btn-sm me-2"
-                                    onClick={() => startMeeting(meeting.meeting_id)}
-                                  >
-                                    Start
-                                  </button>
-                                )}
-
-                                {meeting.meeting_status === "ongoing" && (
-                                  <button
-                                    className="btn btn-outline-primary btn-sm me-2"
-                                    onClick={() => navigate(`/meeting/${meeting.meeting_id}`)}
-                                  >
-                                    Join
-                                  </button>
-                                )}
-
-                                <button
-                                  className="btn btn-outline-danger btn-sm"
-                                  onClick={() => deleteMeeting(meeting.meeting_id)}
-                                >
-                                  Delete
-                                </button>
-                              </>
-                            ) : (
+                            {meeting.meeting_status === "scheduled" && (
                               <button
-                                className="btn btn-outline-secondary btn-sm"
-                                onClick={() => navigate(`/meeting/${meeting.meeting_id}/ready`)}
+                                className="btn btn-success btn-sm me-2"
+                                onClick={() => startMeeting(meeting.meeting_id)}
                               >
-                                View
+                                Start
                               </button>
                             )}
+
+                            {meeting.meeting_status === "ongoing" && (
+                              <button
+                                className="btn btn-outline-primary btn-sm me-2"
+                                onClick={() => navigate(`/meeting/${meeting.meeting_id}`)}
+                              >
+                                Join
+                              </button>
+                            )}
+
+                            <button
+                              className="btn btn-outline-danger btn-sm"
+                              onClick={() => deleteMeeting(meeting.meeting_id)}
+                            >
+                              Delete
+                            </button>
                           </td>
                         </tr>
                       ))}
 
-                      {(activeTab === "created" ? createdMeetings : historyMeetings).length === 0 && (
+                      {createdMeetings.length === 0 && (
                         <tr>
                           <td colSpan="5" className="text-center text-muted p-4">
-                            No meetings found in this section.
+                            No created meetings found.
                           </td>
                         </tr>
                       )}

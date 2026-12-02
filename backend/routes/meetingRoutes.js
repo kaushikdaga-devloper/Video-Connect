@@ -3,6 +3,7 @@ const router = express.Router();
 
 const {
   createMeeting,
+  recreateMeeting,
   joinMeeting,
   getMeetingHistory,
   meetingDetails,
@@ -22,6 +23,7 @@ const {
 const authMiddleware = require("../middleware/authMiddleware");
 
 router.post("/meeting/create", authMiddleware, createMeeting);
+router.post("/meeting/:meeting_id/recreate", authMiddleware, recreateMeeting);
 router.post("/meeting/join", joinMeeting);
 router.get("/meeting/:meeting_id/join-info", meetingJoinInfo);
 router.get("/meeting/:meeting_id/token", getToken);

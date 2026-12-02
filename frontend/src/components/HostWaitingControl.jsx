@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { io } from "socket.io-client";
+import { API_URL, getAuthHeaders } from "../utils/api";
 
 // ✅ STYLES: Floating "Zoom-Style" Control Panel
 const styles = {
@@ -83,13 +84,11 @@ const styles = {
 
 const HostWaitingControl = ({ meetingId }) => {
   const [waitingUsers, setWaitingUsers] = useState([]);
-  const [socket, setSocket] = useState(null);
   const [isOpen, setIsOpen] = useState(true); // Toggle panel visibility
 
   // 1. Initialize Socket & Listen
   useEffect(() => {
-    const newSocket = io("http://localhost:8000", { withCredentials: true });
-    setSocket(newSocket);
+    const newSocket = io(API_URL, { withCredentials: true });
 
     // Join the specific meeting channel to hear knocks
     newSocket.emit("join_signaling", meetingId);
@@ -113,9 +112,9 @@ const HostWaitingControl = ({ meetingId }) => {
   // 2. Action: Admit User
   const handleAdmit = async (user) => {
     try {
-      await fetch(`http://localhost:8000/meeting/${meetingId}/admit`, {
+      await fetch(`${API_URL}/meeting/${meetingId}/admit`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
         credentials: "include",
         body: JSON.stringify({ 
             socketId: user.socketId, 
@@ -125,7 +124,7 @@ const HostWaitingControl = ({ meetingId }) => {
       });
       // Remove from UI immediately
       setWaitingUsers((prev) => prev.filter((u) => u.socketId !== user.socketId));
-    } catch (err) {
+    } catch {
       alert("Failed to admit user");
     }
   };
@@ -133,14 +132,14 @@ const HostWaitingControl = ({ meetingId }) => {
   // 3. Action: Reject User
   const handleReject = async (user) => {
     try {
-      await fetch(`http://localhost:8000/meeting/${meetingId}/reject`, {
+      await fetch(`${API_URL}/meeting/${meetingId}/reject`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
         credentials: "include",
         body: JSON.stringify({ socketId: user.socketId })
       });
       setWaitingUsers((prev) => prev.filter((u) => u.socketId !== user.socketId));
-    } catch (err) {
+    } catch {
       alert("Failed to reject");
     }
   };

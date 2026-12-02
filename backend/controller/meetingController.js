@@ -45,6 +45,16 @@ const getUserFromRequest = async (req) => {
   }
 };
 
+const generateMeetingId = async () => {
+  let meetingId;
+
+  do {
+    meetingId = String(randomInt(1_000_000_000, 10_000_000_000));
+  } while (await prisma.meeting.findUnique({ where: { meeting_id: meetingId } }));
+
+  return meetingId;
+};
+
 const buildMeetingToken = ({ meetingId, user, role, participantId, status = "active" }) => {
   if (!user || !user.id) {
     throw new Error("User session is required to create a meeting token.");
@@ -85,14 +95,7 @@ const createMeeting = async (req, res) => {
       return res.status(400).json({ message: "Meeting title is required" });
     }
 
-    let meeting_id;
-    let exists = true;
-
-    while (exists) {
-      meeting_id = String(randomInt(1_000_000_000, 10_000_000_000));
-      const meeting = await prisma.meeting.findUnique({ where: { meeting_id } });
-      exists = Boolean(meeting);
-    }
+    const meeting_id = await generateMeetingId();
 
     const meeting = await prisma.meeting.create({
       data: {
@@ -117,6 +120,48 @@ const createMeeting = async (req, res) => {
       message: "Error creating meeting",
       error: error.message,
     });
+  }
+};
+
+const recreateMeeting = async (req, res) => {
+  try {
+    const { meeting_id } = req.params;
+    const previousMeeting = await prisma.meeting.findUnique({ where: { meeting_id } });
+
+    if (!previousMeeting) {
+      return res.status(404).json({ message: "Meeting not found" });
+    }
+
+    if (previousMeeting.hostId !== req.user.id) {
+      return res.status(403).json({ message: "Access denied" });
+    }
+
+    if (!["ended", "expired", "deleted"].includes(previousMeeting.meeting_status)) {
+      return res.status(409).json({ message: "Only finished meetings can be recreated" });
+    }
+
+    const newMeeting = await prisma.meeting.create({
+      data: {
+        meeting_id: await generateMeetingId(),
+        meeting_title: previousMeeting.meeting_title,
+        hostId: previousMeeting.hostId,
+        meeting_passcode: previousMeeting.meeting_passcode,
+        is_passcode_protected: previousMeeting.is_passcode_protected,
+        join_policy: previousMeeting.join_policy,
+        meeting_status: "scheduled",
+        max_duration_seconds: previousMeeting.max_duration_seconds,
+        waiting_participants: [],
+      },
+      select: { meeting_id: true },
+    });
+
+    return res.status(201).json({
+      message: "A new meeting was created with the same settings",
+      meeting_id: newMeeting.meeting_id,
+    });
+  } catch (error) {
+    console.error("Recreate Meeting Error:", error);
+    return res.status(500).json({ message: "Unable to recreate meeting" });
   }
 };
 
@@ -239,9 +284,12 @@ const getMeetingHistory = async (req, res) => {
         meeting_title: true,
         meeting_status: true,
         createdAt: true,
+        join_policy: true,
         started_at: true,
         ended_at: true,
         duration_seconds: true,
+        participant_count: true,
+        peak_participant_count: true,
         ended_reason: true,
       },
     });
@@ -400,6 +448,12 @@ const meetingDetails = async (req, res) => {
         join_policy: true,
         meeting_status: true,
         max_duration_seconds: true,
+        started_at: true,
+        ended_at: true,
+        duration_seconds: true,
+        participant_count: true,
+        peak_participant_count: true,
+        ended_reason: true,
         hostId: true,
         createdAt: true,
       },
@@ -891,6 +945,7 @@ const verifyHostStatus = async (req, res) => {
 
 module.exports = {
   createMeeting,
+  recreateMeeting,
   joinMeeting,
   getMeetingHistory,
   meetingDetails,

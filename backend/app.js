@@ -27,7 +27,7 @@ const server = http.createServer(app);
    CORS CONFIGURATION (CRITICAL FIX)
 ================================ */
 const allowedOrigins = (
-  process.env.FRONTEND_URLS || "http://localhost:5173"
+  process.env.FRONTEND_URLS || "http://localhost:5173" || "https://video-connect-tau.vercel.app"
 )
   .split(",")
   .map((origin) => origin.trim())

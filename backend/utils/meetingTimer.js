@@ -1,48 +1,56 @@
+const { prisma } = require("../lib/prisma");
+const { clearMeetingRuntime, getMeetingRuntime } = require("../lib/meetingRuntime");
 
-const meetingModel = require("../models/meetingModel");
-
-// Store active timers in memory so we don't lose track
-const activeTimers = {}; 
+const activeTimers = {};
 
 const startMeetingTimer = (io, meeting_id, durationSeconds = 7200) => {
   console.log(`⏱️ Timer started for meeting ${meeting_id}: ${durationSeconds} seconds`);
 
-  // Clear existing timer if any (to prevent duplicates)
   if (activeTimers[meeting_id]) {
     clearTimeout(activeTimers[meeting_id]);
   }
 
-  // Set the "Time Bomb"
   activeTimers[meeting_id] = setTimeout(async () => {
     console.log(`⏰ Time is up for meeting ${meeting_id}. Ending now.`);
-    
-    try {
-      // 1. Update Database
-      await meetingModel.findOneAndUpdate(
-        { meeting_id },
-        { 
-          meeting_status: "ended",
-          ended_at: new Date(),
-          ended_reason: "timeout"
-        }
-      );
 
-      // 2. Blast "Meeting Ended" event to everyone in the room
-      io.to(meeting_id).emit("meeting_ended", {
-        message: "The meeting duration (2 hours) has expired."
+    try {
+      const runtime = await getMeetingRuntime(meeting_id);
+      const endedAt = new Date();
+      const startedAt = runtime?.startedAt ? new Date(runtime.startedAt) : null;
+
+      await prisma.meeting.update({
+        where: { meeting_id },
+        data: {
+          meeting_status: "ended",
+          ended_at: endedAt,
+          ended_reason: "timeout",
+          duration_seconds: startedAt ? Math.floor((endedAt.getTime() - startedAt.getTime()) / 1000) : durationSeconds,
+          participant_count: runtime?.participantCount ?? 0,
+          peak_participant_count: runtime?.peakParticipantCount ?? 0,
+        },
       });
 
-      // 3. Disconnect all sockets in that room
+      io.to(meeting_id).emit("meeting_ended", {
+        message: "The meeting duration has expired.",
+      });
+
       const sockets = await io.in(meeting_id).fetchSockets();
-      sockets.forEach(socket => socket.disconnect(true));
+      sockets.forEach((socket) => socket.disconnect(true));
 
-      // Cleanup
+      await clearMeetingRuntime(meeting_id);
+    } catch (error) {
+      console.error("Failed to auto-end meeting:", error);
+    } finally {
       delete activeTimers[meeting_id];
-
-    } catch (err) {
-      console.error("Failed to auto-end meeting:", err);
     }
   }, durationSeconds * 1000);
 };
 
-module.exports = { startMeetingTimer };
+const stopMeetingTimer = (meeting_id) => {
+  if (!activeTimers[meeting_id]) return false;
+  clearTimeout(activeTimers[meeting_id]);
+  delete activeTimers[meeting_id];
+  return true;
+};
+
+module.exports = { startMeetingTimer, stopMeetingTimer };

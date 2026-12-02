@@ -26,19 +26,20 @@ const HostControlPanel = ({
   onAdmitGuest,
   onRejectGuest,
   onMuteAll,
-  onStopVideoAll,
+  onToggleVideoAll,
+  onToggleScreenShareAll,
+  roomSettings = {},
   chatEnabled = true,
   onToggleChat,
   onEndMeeting,
   meetingId,
-  socket,
   onRefreshWaitingList,
   isMobile = false
 }) => {
   const [meetingLocked, setMeetingLocked] = useState(false);
   const [notificationSound, setNotificationSound] = useState(true);
   const [autoAdmit, setAutoAdmit] = useState(false);
-  const [allowUnmute, setAllowUnmute] = useState(true);
+  const [allowUnmute, setAllowUnmute] = useState(roomSettings.allowUnmute !== false);
 
   /* ===============================
      HOST ACTIONS (Socket Integration)
@@ -60,39 +61,19 @@ const HostControlPanel = ({
   // 🔥 UPDATED: Emits 'mute_all' to server
   const handleMuteAll = () => {
     if (onMuteAll) onMuteAll(allowUnmute);
-
-    if (socket && meetingId) {
-      console.log("⚡ Host Action: Mute All");
-      socket.emit("mute_all", {
-        meeting_id: meetingId,
-        allowUnmute: allowUnmute
-      });
-    }
   };
 
-  // 🔥 UPDATED: Emits 'stop_video_all' to server
-  const handleStopVideoAll = () => {
-    if (onStopVideoAll) onStopVideoAll();
+  const handleToggleVideoAll = () => {
+    onToggleVideoAll?.(roomSettings.allowVideo === false);
+  };
 
-    if (socket && meetingId) {
-      console.log("⚡ Host Action: Stop All Video");
-      socket.emit("stop_video_all", {
-        meeting_id: meetingId
-      });
-    }
+  const handleToggleScreenShareAll = () => {
+    onToggleScreenShareAll?.(!roomSettings.allowScreenShareAll);
   };
 
   // 🔥 UPDATED: Emits 'chat_disabled' to server
   const handleChatToggle = (isEnabled) => {
     if (onToggleChat) onToggleChat(isEnabled);
-
-    if (socket && meetingId) {
-      console.log(`⚡ Host Action: Chat ${isEnabled ? 'Enabled' : 'Disabled'}`);
-      socket.emit("chat_disabled", {
-        meeting_id: meetingId,
-        disabled: !isEnabled // Note: Server expects 'disabled', UI uses 'enabled'
-      });
-    }
   };
 
   const copyMeetingLink = () => {
@@ -287,16 +268,35 @@ const HostControlPanel = ({
                   <div className="d-flex align-items-center">
                     <FiCameraOff className="me-3 text-warning" size={20} />
                     <div>
-                      <div className="text-white small fw-bold">Stop All Video</div>
-                      <div className="text-muted small">Turn off everyone's camera</div>
+                      <div className="text-white small fw-bold">Participant Video</div>
+                        <div className="text-muted small">{roomSettings.allowVideo === false ? "Participants cannot enable cameras" : "Participants can use cameras"}</div>
                     </div>
                   </div>
                   <button 
-                    className="btn btn-warning btn-sm"
-                    onClick={handleStopVideoAll}
+                    className={`btn btn-sm ${roomSettings.allowVideo === false ? "btn-success" : "btn-warning"}`}
+                    onClick={handleToggleVideoAll}
                   >
-                    Stop Video
+                    {roomSettings.allowVideo === false ? "Allow Video" : "Stop Video"}
                   </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="col-12">
+              <div className="d-flex justify-content-between align-items-center p-3 bg-dark rounded border">
+                <div>
+                  <div className="text-white small fw-bold">Screen Sharing</div>
+                  <div className="text-muted small">Allow all participants to share their screen</div>
+                </div>
+                <div className="form-check form-switch">
+                  <input
+                    className="form-check-input"
+                    type="checkbox"
+                    checked={Boolean(roomSettings.allowScreenShareAll)}
+                    onChange={handleToggleScreenShareAll}
+                    aria-label="Allow all participants to share their screen"
+                    style={{ width: "3em", height: "1.5em" }}
+                  />
                 </div>
               </div>
             </div>

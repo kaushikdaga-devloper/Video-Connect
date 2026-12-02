@@ -22,6 +22,8 @@ const ParticipantsSidebar = ({
   socket,           
   meetingId,        
   onPinParticipant,
+  onToggleScreenShare,
+  onAssignHost,
   pinnedParticipantId = null,
   activeSpeakerId = null
 }) => {
@@ -103,6 +105,18 @@ const ParticipantsSidebar = ({
           meeting_id: meetingId,
           participantId: participantId
         });
+    }
+  };
+
+  const handleScreenSharePermission = (participant) => {
+    if (!isHost || !socket || participant.screenShareAllAllowed) return;
+    onToggleScreenShare?.(participant.id, !participant.screenShareAllowed);
+  };
+
+  const handleAssignHost = (participant) => {
+    if (!isHost || !participant.canTransferHost) return;
+    if (window.confirm(`Transfer host privileges to ${participant.name}?`)) {
+      onAssignHost?.(participant.id);
     }
   };
 
@@ -416,6 +430,7 @@ const ParticipantsSidebar = ({
                             <li>
                               <button 
                                 className="dropdown-item text-white"
+                                disabled={participant.screenShareAllAllowed}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   handleMuteAction(participant.id, !participant.isMuted);
@@ -455,6 +470,36 @@ const ParticipantsSidebar = ({
                                 )}
                               </button>
                             </li>
+                            <li>
+                              <button
+                                className="dropdown-item text-white"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleScreenSharePermission(participant);
+                                }}
+                              >
+                                <FiMonitor className="me-2" />
+                                {participant.screenShareAllAllowed
+                                  ? "Allowed for everyone"
+                                  : participant.screenShareAllowed
+                                    ? "Revoke screen share"
+                                    : "Allow screen share"}
+                              </button>
+                            </li>
+                            {participant.canTransferHost && (
+                              <li>
+                                <button
+                                  className="dropdown-item text-warning"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleAssignHost(participant);
+                                  }}
+                                >
+                                  <FiUserCheck className="me-2" />
+                                  Make host
+                                </button>
+                              </li>
+                            )}
                             <li><hr className="dropdown-divider border-secondary" /></li>
                             <li>
                               <button 

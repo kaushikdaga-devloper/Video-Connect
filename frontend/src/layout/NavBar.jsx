@@ -1,10 +1,10 @@
 import React from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 const Navbar = ({ isLoggedIn, setIsLoggedIn }) => {
   const navigate = useNavigate();
 
-  const API_URL =import.meta.env.VITE_API_URL;
+  const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
   
   const handleLogout = async () => {
     try {
@@ -64,10 +64,10 @@ const Navbar = ({ isLoggedIn, setIsLoggedIn }) => {
           {/* Left Links */}
           <ul className="navbar-nav me-auto fw-medium">
             <li className="nav-item">
-              <NavLink className="nav-link" to="/solutions">Solutions</NavLink>
+              <a className="nav-link" href="/#features">Features</a>
             </li>
             <li className="nav-item">
-              <Link className="nav-link text-primary fw-bold" to="meeting/join">
+              <Link className="nav-link text-primary fw-bold" to="/meeting/join">
                 Join a Meeting
               </Link>
             </li>
@@ -103,7 +103,7 @@ const Navbar = ({ isLoggedIn, setIsLoggedIn }) => {
                   to="/register"
                   className="btn btn-primary px-4 fw-bold rounded-pill"
                 >
-                  Sign Up Free
+                  Create account
                 </Link>
               </>
             )}

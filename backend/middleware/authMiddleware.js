@@ -1,44 +1,40 @@
 const jwt = require("jsonwebtoken");
-const User = require("../models/authModel");
+const { prisma } = require("../lib/prisma");
 
 const authMiddleware = async (req, res, next) => {
-  // 1. Try to get token from Cookie (Web default)
-  let token = req.cookies.token;
+	const authorization = req.headers.authorization;
+	const token = req.cookies?.token || (
+		authorization?.startsWith("Bearer ") ? authorization.slice("Bearer ".length) : null
+	);
 
-  // 2. 🔥 MOBILE FIX: If no cookie, check the Authorization header
-  if (!token && req.headers.authorization) {
-    const authHeader = req.headers.authorization;
-    if (authHeader.startsWith("Bearer ")) {
-      token = authHeader.split(" ")[1];
-    }
-  }
+	if (!token) {
+		return res.status(401).json({ message: "Authorization denied. No token provided." });
+	}
 
-  // 3. If still no token, deny access
-  if (!token) {
-    console.log("⚠️ Auth Failed: No token in cookies or headers");
-    return res.status(401).json({ message: "Authorization denied. No token provided." });
-  }
+	if (!process.env.JWT_SECRET) {
+		return res.status(500).json({ message: "JWT_SECRET is not configured" });
+	}
 
-  try {
-    // 4. Verify Token
-    const secret = process.env.JWT_SECRET || "fallback_dev_secret_do_not_use_in_prod";
-    const decoded = jwt.verify(token, secret);
+	try {
+		const identity = jwt.verify(token, process.env.JWT_SECRET);
+		if (!identity.userId) {
+			return res.status(401).json({ message: "Token is not valid" });
+		}
 
-    // 5. Find User
-    const user = await User.findById(decoded.userId).select("_id username email");
+		const user = await prisma.user.findUnique({
+			where: { id: identity.userId },
+			select: { id: true, username: true, email: true },
+		});
 
-    if (!user) {
-      return res.status(401).json({ message: "User not found" });
-    }
+		if (!user) {
+			return res.status(401).json({ message: "User not found" });
+		}
 
-    // 6. Attach user to request
-    req.user = user;
-    
-    next();
-  } catch (err) {
-    console.error("❌ Middleware Verify Error:", err.message);
-    return res.status(401).json({ message: "Token is not valid" });
-  }
+		req.user = user;
+		return next();
+	} catch (error) {
+		return res.status(401).json({ message: "Token is not valid" });
+	}
 };
 
 module.exports = authMiddleware;

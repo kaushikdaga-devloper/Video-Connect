@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 
-const API_URL = import.meta.env.VITE_API_URL;
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
 const MeetingEntryPage = () => {
   const { meeting_id } = useParams();
@@ -33,19 +33,11 @@ const MeetingEntryPage = () => {
       }
 
       /* ===========================================
-         2. PERSISTENT IDENTITY GENERATION
+        2. PERSISTENT DISPLAY DATA
       =========================================== */
-      // We generate the ID here so it matches the one sent to the backend
       const storageKeyPid = `meeting_pid_${meeting_id}`;
       const storageKeyName = `meeting_name_${meeting_id}`;
-      
-      // Retrieve or Generate ID
-      let persistentId = localStorage.getItem(storageKeyPid);
-      if (!persistentId) {
-        persistentId = `guest_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-        localStorage.setItem(storageKeyPid, persistentId);
-      }
-      
+
       // Store cleaned name
       const cleanName = guestName.trim();
       localStorage.setItem(storageKeyName, cleanName);
@@ -56,15 +48,18 @@ const MeetingEntryPage = () => {
       setMessage("Connecting to meeting...");
 
       try {
+        const authToken = localStorage.getItem("authToken");
         const res = await fetch(`${API_URL}/meeting/join`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+          },
           credentials: "include", // Important: Check if this user is actually the Host
           body: JSON.stringify({
             meeting_id,
             passcode: passcode || "",
             guestName: cleanName,
-            socketId: persistentId, // Send the persistent ID
           }),
         });
 
@@ -80,6 +75,11 @@ const MeetingEntryPage = () => {
           if (data.waiting) {
             console.log("⏳ Status: Waiting Room");
             setMessage("Waiting for host approval...");
+            const assignedParticipantId = data.participantId;
+            localStorage.setItem(storageKeyPid, assignedParticipantId);
+            if (data.meetingToken) {
+              localStorage.setItem(`meeting_session_${meeting_id}`, data.meetingToken);
+            }
             
             // Note: We do NOT save a token here because we don't have one yet.
             // We pass the 'waiting' flag to the Room.
@@ -87,7 +87,8 @@ const MeetingEntryPage = () => {
               navigate(`/meeting/${meeting_id}`, {
                 state: {
                   guestName: cleanName,
-                  participantId: persistentId,
+                  participantId: assignedParticipantId,
+                  meetingToken: data.meetingToken,
                   verifying: true,
                   waiting: true // 🔥 Tell MeetingRoom to show Waiting Screen
                 }
@@ -100,11 +101,16 @@ const MeetingEntryPage = () => {
           if (data.token) {
             console.log("✅ Status: Admitted");
             setMessage("Entering meeting...");
+            const assignedParticipantId = data.participantId;
             
             // 🔥 CRITICAL: Save Session Data for Refresh Protection
+            localStorage.setItem(storageKeyPid, assignedParticipantId);
             localStorage.setItem(`meeting_token_${meeting_id}`, data.token);
             localStorage.setItem(`meeting_url_${meeting_id}`, data.livekitUrl);
             localStorage.setItem(`meeting_is_host_${meeting_id}`, data.isHost); // Save Host Status!
+            if (data.meetingToken) {
+              localStorage.setItem(`meeting_session_${meeting_id}`, data.meetingToken);
+            }
             
             setTimeout(() => {
               navigate(`/meeting/${meeting_id}`, {
@@ -113,7 +119,8 @@ const MeetingEntryPage = () => {
                   livekitUrl: data.livekitUrl,
                   isHost: data.isHost,
                   guestName: cleanName,
-                  participantId: persistentId,
+                  participantId: assignedParticipantId,
+                  meetingToken: data.meetingToken,
                   verifying: true
                 }
               });

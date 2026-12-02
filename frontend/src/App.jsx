@@ -28,7 +28,7 @@ import MeetingRoom from "./pages/MeetingRoom";
 
 import "./styles/AuthStyles.css";
 import "./styles/meetingroom.ui.scss";
-import "./styles/meetingroom.scss";
+import "./styles/meeting-experience.scss";
 
 
 /* ================= PROTECTED ROUTE ================= */

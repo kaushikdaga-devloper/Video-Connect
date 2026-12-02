@@ -1,5 +1,5 @@
 // frontend/src/pages/MeetingRoom.jsx
-import React, { useEffect, useState, useRef } from "react";
+import React, { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { useParams, useLocation, useNavigate } from "react-router-dom";
 import { LiveKitRoom } from "@livekit/components-react";
 import "@livekit/components-styles";
@@ -8,9 +8,7 @@ import io from "socket.io-client";
 import WaitingRoomGuest from "../components/WaitingRoomGuest";
 import MeetingRoomContent from "../components/MeetingRoomContent";
 
-const SOCKET_URL = import.meta.env.VITE_API_URL.replace(/\/$/, ""); 
-const MEETING_MAX_DURATION_MS = 2 * 60 * 60 * 1000; 
-
+const SOCKET_URL = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/$/, "");
 const MeetingRoom = () => {
   const { meeting_id } = useParams();
   const location = useLocation();
@@ -20,8 +18,9 @@ const MeetingRoom = () => {
   const STORAGE_KEY_TOKEN = `meeting_token_${meeting_id}`;
   const STORAGE_KEY_URL = `meeting_url_${meeting_id}`;
   const STORAGE_KEY_PID = `meeting_pid_${meeting_id}`;
+  const STORAGE_KEY_MEETING_TOKEN = `meeting_session_${meeting_id}`;
 
-  const navState = location.state || {};
+  const navState = useMemo(() => location.state || {}, [location.state]);
 
   // State
   const [token, setToken] = useState(() =>
@@ -33,6 +32,9 @@ const MeetingRoom = () => {
   const [participantId, setParticipantId] = useState(() =>
     navState.participantId || localStorage.getItem(STORAGE_KEY_PID)
   );
+  const [meetingToken, setMeetingToken] = useState(() =>
+    navState.meetingToken || localStorage.getItem(STORAGE_KEY_MEETING_TOKEN)
+  );
   const [displayName, setDisplayName] = useState(navState.guestName || "Guest");
 
   // AUTO-HOST STATE
@@ -40,18 +42,30 @@ const MeetingRoom = () => {
 
   // Logic Flags
   const [isWaiting, setIsWaiting] = useState(() => Boolean(navState.waiting));
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(() => !navState.waiting);
   const [errorMsg, setErrorMsg] = useState(null);
 
   // App Data
   const [waitingParticipants, setWaitingParticipants] = useState([]);
   const [activeParticipants, setActiveParticipants] = useState([]);
+  const [participantPermissions, setParticipantPermissions] = useState({});
+  const [hostParticipantId, setHostParticipantId] = useState(null);
+  const [roomSettings, setRoomSettings] = useState({
+    allowUnmute: true,
+    allowVideo: true,
+    allowScreenShareAll: false,
+  });
+  const [mediaPermissions, setMediaPermissions] = useState({
+    audio: true,
+    video: true,
+    screenShare: false,
+  });
   const [messages, setMessages] = useState([]);
   const [chatEnabled, setChatEnabled] = useState(true);
   const [pinnedParticipantId, setPinnedParticipantId] = useState(null);
 
   // Timer state
-  const [startedAt, setStartedAt] = useState(null);
+  const [startedAt, setStartedAt] = useState(() => navState.startedAt || null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
   // Zoom Controls (Incoming Requests)
@@ -61,30 +75,27 @@ const MeetingRoom = () => {
   const [videoStopAllRequest, setVideoStopAllRequest] = useState(null);
 
   const [socket, setSocket] = useState(null);
-  const [connectionState, setConnectionState] = useState("disconnected");
+  const [connectionState, setConnectionState] = useState("connecting");
   const [roomError, setRoomError] = useState(null);
   
   const socketRef = useRef(null);
   const joinAttempted = useRef(false);
 
-  // MEETING TIMER REFS
-  const meetingAutoEndRef = useRef(null);
   const meetingStartedOnceRef = useRef(false);
 
+  useEffect(() => () => {
+    socketRef.current?.disconnect();
+    socketRef.current = null;
+  }, []);
+
   /* ============================================================
-     0. If navState said isHost, mark host early
+     0. Persist host participant identity
   ============================================================ */
   useEffect(() => {
-    if (navState.isHost) {
-      setIsHost(true);
-      if (navState.participantId) {
-        setParticipantId(navState.participantId);
-        localStorage.setItem(STORAGE_KEY_PID, navState.participantId);
-      }
-      if (navState.guestName) setDisplayName(navState.guestName);
-      if (navState.startedAt) setStartedAt(navState.startedAt);
+    if (navState.isHost && navState.participantId) {
+      localStorage.setItem(STORAGE_KEY_PID, navState.participantId);
     }
-  }, []);
+  }, [navState.isHost, navState.participantId, STORAGE_KEY_PID]);
 
   /* ============================================================
      1. DEDICATED HOST VERIFICATION
@@ -108,7 +119,7 @@ const MeetingRoom = () => {
             const meRes = await fetch(`${SOCKET_URL}/me`, { credentials: "include" });
             if (meRes.ok) {
               const meData = await meRes.json();
-              const uid = meData.user?._id;
+              const uid = meData.user?.id;
               const uname = meData.user?.username || "Host";
               if (uid) {
                 setParticipantId(uid.toString());
@@ -120,29 +131,25 @@ const MeetingRoom = () => {
               }
               setDisplayName(uname);
             }
-          } catch {
+          } catch (error) {
+            console.error("Unable to load the host profile:", error.message);
             const fallback = `host_${Date.now()}`;
             setParticipantId(fallback);
             localStorage.setItem(STORAGE_KEY_PID, fallback);
           }
         }
-      } catch {}
+      } catch (error) {
+        console.error("Unable to verify meeting host status:", error.message);
+      }
     };
     checkHostStatus();
-  }, [meeting_id, isHost]);
+  }, [meeting_id, isHost, STORAGE_KEY_PID]);
 
   /* ============================================================
      2. JOIN LOGIC
   ============================================================ */
   useEffect(() => {
     if (isWaiting) {
-      setIsLoading(false);
-      return;
-    }
-
-    if (token && serverUrl) {
-      setIsLoading(false);
-      if (navState.startedAt && !startedAt) setStartedAt(navState.startedAt);
       return;
     }
 
@@ -151,8 +158,12 @@ const MeetingRoom = () => {
 
     const performJoin = async () => {
       try {
-        let url, method, body;
-        if (navState.passcode !== undefined || navState.guestName) {
+        let url, method, body, meetingIdentity;
+        if (token && serverUrl) {
+          meetingIdentity = meetingToken || localStorage.getItem(STORAGE_KEY_MEETING_TOKEN) || "";
+          url = `${SOCKET_URL}/meeting/${meeting_id}/token?participantId=${participantId || ""}`;
+          method = "GET";
+        } else if (navState.passcode !== undefined || navState.guestName) {
           url = `${SOCKET_URL}/meeting/join`;
           method = "POST";
           body = JSON.stringify({
@@ -162,6 +173,7 @@ const MeetingRoom = () => {
             socketId: participantId,
           });
         } else {
+          meetingIdentity = meetingToken || localStorage.getItem(STORAGE_KEY_MEETING_TOKEN) || "";
           url = `${SOCKET_URL}/meeting/${meeting_id}/token?participantId=${participantId || ""}`;
           method = "GET";
         }
@@ -170,6 +182,7 @@ const MeetingRoom = () => {
         const headers = {
           "Content-Type": "application/json",
           ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+          ...(meetingIdentity ? { "X-Meeting-Token": meetingIdentity } : {}),
         };
 
         const res = await fetch(url, {
@@ -181,9 +194,14 @@ const MeetingRoom = () => {
         const data = await res.json();
 
         if (res.ok) {
+          if (data.meetingToken) {
+            localStorage.setItem(STORAGE_KEY_MEETING_TOKEN, data.meetingToken);
+            setMeetingToken(data.meetingToken);
+          }
+
           if (data.waiting) {
             setIsWaiting(true);
-            setDisplayName(data.guestName || displayName);
+            setDisplayName((currentName) => data.guestName || currentName);
             if (data.participantId) {
               setParticipantId(data.participantId);
               localStorage.setItem(STORAGE_KEY_PID, data.participantId);
@@ -204,8 +222,16 @@ const MeetingRoom = () => {
           }
         } else {
           if (!isWaiting) {
-            if (method === "GET") navigate(`/meeting/join?meetingId=${meeting_id}`);
-            else setErrorMsg(data.message || "Failed to join");
+            if (res.status === 410) {
+              localStorage.removeItem(STORAGE_KEY_TOKEN);
+              localStorage.removeItem(STORAGE_KEY_URL);
+              localStorage.removeItem(STORAGE_KEY_MEETING_TOKEN);
+              setErrorMsg(data.message || "You are no longer allowed to join this meeting.");
+            } else if (method === "GET") {
+              navigate(`/meeting/join?meetingId=${meeting_id}`);
+            } else {
+              setErrorMsg(data.message || "Failed to join");
+            }
             setIsLoading(false);
           }
         }
@@ -215,54 +241,120 @@ const MeetingRoom = () => {
       }
     };
     performJoin();
-  }, [meeting_id, participantId, token, serverUrl, navigate, navState, isWaiting, startedAt]);
+  }, [
+    meeting_id,
+    participantId,
+    token,
+    serverUrl,
+    navigate,
+    navState,
+    isWaiting,
+    startedAt,
+    meetingToken,
+    STORAGE_KEY_MEETING_TOKEN,
+    STORAGE_KEY_PID,
+    STORAGE_KEY_TOKEN,
+    STORAGE_KEY_URL,
+  ]);
+
+  const applyAdmission = useCallback((data) => {
+    if (!data?.token || !data.livekitUrl) return false;
+
+    localStorage.setItem(STORAGE_KEY_TOKEN, data.token);
+    localStorage.setItem(STORAGE_KEY_URL, data.livekitUrl);
+    if (data.meetingToken) {
+      localStorage.setItem(STORAGE_KEY_MEETING_TOKEN, data.meetingToken);
+      setMeetingToken(data.meetingToken);
+      if (socketRef.current) {
+        socketRef.current.auth = { meetingToken: data.meetingToken };
+        socketRef.current.emit("join_signaling", {
+          meeting_id,
+          meetingToken: data.meetingToken,
+        });
+      }
+    }
+
+    setToken(data.token);
+    setServerUrl(data.livekitUrl);
+    setIsLoading(false);
+    setIsWaiting(false);
+    setRoomError(null);
+    return true;
+  }, [meeting_id, STORAGE_KEY_MEETING_TOKEN, STORAGE_KEY_TOKEN, STORAGE_KEY_URL]);
+
+  // Recover if a Socket.IO admission event is missed during a reconnect.
+  useEffect(() => {
+    if (!isWaiting || !participantId || !meetingToken) return undefined;
+
+    let cancelled = false;
+    let checking = false;
+    const checkAdmission = async () => {
+      if (checking) return;
+      checking = true;
+      try {
+        const response = await fetch(
+          `${SOCKET_URL}/meeting/${meeting_id}/token?participantId=${encodeURIComponent(participantId)}`,
+          { headers: { "X-Meeting-Token": meetingToken }, credentials: "include" },
+        );
+        const data = await response.json();
+        if (cancelled || !response.ok || data.waiting || !data.token) return;
+        applyAdmission(data);
+      } catch {
+        // Keep waiting; the next check or Socket.IO can still complete admission.
+      } finally {
+        checking = false;
+      }
+    };
+
+    checkAdmission();
+    const intervalId = setInterval(checkAdmission, 2000);
+    return () => {
+      cancelled = true;
+      clearInterval(intervalId);
+    };
+  }, [applyAdmission, isWaiting, meeting_id, meetingToken, participantId]);
 
   /* ============================================================
      3. SOCKET CONNECTION & EVENT LISTENING
   ============================================================ */
   useEffect(() => {
     // Only connect if we have an ID and aren't already connected
-    if (!participantId && !isHost) return;
+    if (!meetingToken || (!participantId && !isHost)) return;
     
-    // 🔥 Prevent duplicate connections in StrictMode
-    if (socketRef.current?.connected) return;
+    if (socketRef.current) return;
 
-    console.log("🔌 Initializing Socket Connection...");
-
-    // Force new connection
     const s = io(SOCKET_URL, {
       withCredentials: true,
       transports: ["websocket", "polling"], 
       reconnection: true,
       reconnectionAttempts: 5,
-      query: { 
-        participantId: participantId || `host_${Date.now()}`, 
-        isHost: isHost.toString() 
-      },
+      auth: { meetingToken },
     });
     
     socketRef.current = s;
 
     s.on("connect", () => {
       console.log("✅ Socket Connected! ID:", s.id);
-      setConnectionState("connected");
+      setSocket(s);
+      const currentMeetingToken = localStorage.getItem(STORAGE_KEY_MEETING_TOKEN) || meetingToken;
       s.emit("join_signaling", {
         meeting_id,
-        participantId: participantId || null,
-        name: displayName,
-        isHost,
-        userId: participantId || null,
+        meetingToken: currentMeetingToken,
       });
+    });
+
+    s.on("join_error", ({ message }) => {
+      console.warn("Meeting signaling join rejected:", message);
     });
 
     s.on("connect_error", (err) => {
       console.error("❌ Socket Connection Error:", err.message);
-      setConnectionState("error");
     });
 
     s.on("meeting_ended", () => {
       localStorage.removeItem(STORAGE_KEY_TOKEN);
       localStorage.removeItem(STORAGE_KEY_PID);
+      localStorage.removeItem(STORAGE_KEY_MEETING_TOKEN);
       navigate("/dashboard");
     });
 
@@ -270,6 +362,22 @@ const MeetingRoom = () => {
       const sat = serverStartedAt || new Date().toISOString();
       setStartedAt(sat);
       setElapsedSeconds(Math.floor((Date.now() - new Date(sat).getTime()) / 1000));
+    });
+
+    s.on("meeting_host", ({ participantId: activeHostId }) => setHostParticipantId(activeHostId));
+    s.on("meeting_host_changed", ({ participantId: activeHostId }) => setHostParticipantId(activeHostId));
+    s.on("meeting_settings", (settings) => setRoomSettings((current) => ({ ...current, ...settings })));
+    s.on("media_permissions", (permissions) => setMediaPermissions(permissions));
+    s.on("participant_media_permissions", ({ participantId: targetId, permissions }) => {
+      setParticipantPermissions((current) => ({ ...current, [targetId]: permissions }));
+    });
+    s.on("host_role_changed", ({ role, meetingToken: identityToken }) => {
+      if (!identityToken) return;
+      localStorage.setItem(STORAGE_KEY_MEETING_TOKEN, identityToken);
+      setMeetingToken(identityToken);
+      setIsHost(role === "host");
+      s.auth = { meetingToken: identityToken };
+      s.emit("join_signaling", { meeting_id, meetingToken: identityToken });
     });
 
     s.on("chat_message", (msg) => {
@@ -304,9 +412,12 @@ const MeetingRoom = () => {
       }
     });
 
-    s.on("video_stop_all_request", () => {
-      if (!isHost) {
+    s.on("video_stop_all_request", ({ allowed }) => {
+      setRoomSettings((current) => ({ ...current, allowVideo: Boolean(allowed) }));
+      if (!isHost && !allowed) {
         setVideoStopAllRequest({ videoOff: true, timestamp: Date.now() });
+      } else if (allowed) {
+        setVideoStopAllRequest(null);
       }
     });
 
@@ -314,42 +425,44 @@ const MeetingRoom = () => {
       if (targetId === participantId) {
         alert("You have been removed from the meeting by the host.");
         localStorage.removeItem(STORAGE_KEY_TOKEN);
+        localStorage.removeItem(STORAGE_KEY_MEETING_TOKEN);
         navigate("/");
-        window.location.reload();
       }
     });
 
     if (!isHost) {
-      s.on("admission_granted", ({ token: t, livekitUrl: u, participantId: pId }) => {
-        if (pId === participantId && t) {
-          localStorage.setItem(STORAGE_KEY_TOKEN, t);
-          localStorage.setItem(STORAGE_KEY_URL, u);
-          setServerUrl(u);
-          setToken(t);
-          setIsWaiting(false);
-        }
+      s.on("admission_granted", ({ token: t, livekitUrl: u, participantId: pId, meetingToken: identityToken }) => {
+        if (String(pId) !== String(participantId)) return;
+        const admissionApplied = applyAdmission({
+          token: t,
+          livekitUrl: u,
+          meetingToken: identityToken,
+        });
+        if (!admissionApplied) console.error("Admission event did not include a usable media token.");
       });
     }
 
-    if (isHost) {
-      s.on("host_notification", (d) => {
-        if (d.type === "user_waiting") {
-          const incoming = d.user;
-          setWaitingParticipants((prev) => [
-            ...prev.filter((p) => p.participant_id !== incoming.participant_id),
-            incoming,
-          ]);
-        }
-      });
-    }
+    s.on("host_notification", (d) => {
+      if (d.type === "user_waiting") {
+        const incoming = d.user;
+        setWaitingParticipants((prev) => [
+          ...prev.filter((p) => p.participant_id !== incoming.participant_id),
+          incoming,
+        ]);
+      }
+    });
 
-    setSocket(s);
-
-    return () => {
-       // We intentionally do NOT disconnect here to avoid the React StrictMode double-connection issue.
-       // The socket will die naturally when the browser tab closes or navigates to a different page.
-    };
-  }, [participantId, isHost, displayName, meeting_id]);
+  }, [
+    applyAdmission,
+    participantId,
+    isHost,
+    meeting_id,
+    meetingToken,
+    STORAGE_KEY_MEETING_TOKEN,
+    STORAGE_KEY_PID,
+    STORAGE_KEY_TOKEN,
+    navigate,
+  ]);
 
   /* ============================================================
      4. HOST START MEETING
@@ -361,15 +474,28 @@ const MeetingRoom = () => {
         meetingStartedOnceRef.current = true;
         const startMeeting = async () => {
           try {
-            await fetch(`${SOCKET_URL}/meeting/${meeting_id}/start`, {
+            const authToken = localStorage.getItem("authToken");
+            const response = await fetch(`${SOCKET_URL}/meeting/${meeting_id}/start`, {
               method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+              },
               credentials: "include",
             });
-          } catch {}
+            if (response.ok) {
+              const data = await response.json();
+              if (data.startedAt) setStartedAt(data.startedAt);
+              socket.emit("join_signaling", { meeting_id, meetingToken });
+            }
+          } catch (error) {
+            setRoomError(error.message || "Unable to start the meeting.");
+            console.error("Unable to start the meeting:", error.message);
+          }
         };
         startMeeting();
     }
-  }, [isHost, socket, meeting_id, connectionState]);
+  }, [isHost, socket, meeting_id, connectionState, meetingToken]);
 
   /* ============================================================
      HELPERS & RENDER
@@ -389,31 +515,67 @@ const MeetingRoom = () => {
         const d = await res.json();
         setWaitingParticipants(d.waitingParticipants || []);
       }
-    } catch {}
+    } catch (error) {
+      console.error("Unable to refresh the waiting room:", error.message);
+    }
   };
 
+  useEffect(() => {
+    if (!isHost) return;
+
+    const fetchParticipants = async () => {
+      try {
+        const authToken = localStorage.getItem("authToken");
+        const response = await fetch(`${SOCKET_URL}/meeting/${meeting_id}/participants`, {
+          headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+          credentials: "include",
+        });
+        if (!response.ok) return;
+        const data = await response.json();
+        setActiveParticipants(data.participants || []);
+      } catch (error) {
+        console.error("Unable to refresh meeting participants:", error.message);
+      }
+    };
+
+    fetchParticipants();
+  }, [isHost, meeting_id]);
+
   const handleAdmit = async (pId, name) => {
-    setWaitingParticipants((p) => p.filter((x) => x.participant_id !== pId));
-    await fetch(`${SOCKET_URL}/meeting/${meeting_id}/admit`, {
+    const response = await fetch(`${SOCKET_URL}/meeting/${meeting_id}/admit`, {
       method: "POST",
       headers: getHeaders(),
       credentials: "include",
       body: JSON.stringify({ participant_id: pId, name }),
     });
+    const data = await response.json();
+    if (!response.ok) {
+      setRoomError(data.message || "Unable to admit this participant. Please try again.");
+      await fetchWaitingList();
+      return;
+    }
+    setWaitingParticipants((p) => p.filter((x) => x.participant_id !== pId));
+    setRoomError(null);
   };
 
   const handleReject = async (pId) => {
-    setWaitingParticipants((p) => p.filter((x) => x.participant_id !== pId));
-    await fetch(`${SOCKET_URL}/meeting/${meeting_id}/reject`, {
+    const response = await fetch(`${SOCKET_URL}/meeting/${meeting_id}/reject`, {
       method: "POST",
       headers: getHeaders(),
       credentials: "include",
       body: JSON.stringify({ participant_id: pId }),
     });
+    const data = await response.json();
+    if (!response.ok) {
+      setRoomError(data.message || "Unable to remove this participant from the waiting room.");
+      await fetchWaitingList();
+      return;
+    }
+    setWaitingParticipants((p) => p.filter((x) => x.participant_id !== pId));
+    setRoomError(null);
   };
 
   const handleEndMeeting = async () => {
-    socket?.emit("end_meeting", { meeting_id }); // 🔥 Notify server to clear host
     await fetch(`${SOCKET_URL}/meeting/${meeting_id}/end`, {
       method: "POST",
       headers: getHeaders(),
@@ -421,6 +583,7 @@ const MeetingRoom = () => {
     });
     localStorage.removeItem(STORAGE_KEY_TOKEN);
     localStorage.removeItem(STORAGE_KEY_PID);
+    localStorage.removeItem(STORAGE_KEY_MEETING_TOKEN);
     navigate("/dashboard");
   };
 
@@ -452,14 +615,58 @@ const MeetingRoom = () => {
   const handleStopVideoAll = () => {
     socket?.emit("stop_video_all", { meeting_id });
   };
+  const handleToggleVideoAll = (allowed) => {
+    socket?.emit("video_permissions_all", { meeting_id, allowed });
+  };
+  const handleToggleScreenShareAll = (allowed) => {
+    socket?.emit("screen_share_all", { meeting_id, allowed });
+  };
+  const handleToggleParticipantScreenShare = (targetId, allowed) => {
+    socket?.emit("screen_share_participant", {
+      meeting_id,
+      participantId: targetId,
+      allowed,
+    });
+  };
+  const handleAssignHost = (targetId) => {
+    socket?.emit("assign_host", { meeting_id, participantId: targetId });
+  };
   const handlePinParticipant = (participantId) => {
     setPinnedParticipantId(participantId === pinnedParticipantId ? null : participantId);
   };
 
-  if (isLoading) return <div className="text-center p-5">Loading...</div>;
-  if (errorMsg) return <div className="text-center p-5 text-danger">{errorMsg}</div>;
+  if (isLoading) {
+    return (
+      <main className="meeting-state" role="status" aria-live="polite">
+        <span className="connection-spinner" />
+        <h1>Preparing your meeting</h1>
+        <p>Checking your access and connecting to the room.</p>
+      </main>
+    );
+  }
+  if (errorMsg) {
+    return (
+      <main className="meeting-state" role="alert">
+        <h1>Unable to join this meeting</h1>
+        <p>{errorMsg}</p>
+        <button type="button" onClick={() => navigate(`/meeting/join?meetingId=${meeting_id}`)}>
+          Back to meeting entry
+        </button>
+      </main>
+    );
+  }
   if (!isHost && isWaiting) return <WaitingRoomGuest meetingId={meeting_id} displayName={displayName} onCancel={() => navigate("/")} />;
-  if (!token || !serverUrl) return null;
+  if (!token || !serverUrl) {
+    return (
+      <main className="meeting-state" role="status">
+        <h1>Meeting connection unavailable</h1>
+        <p>Return to the join page and verify your meeting details.</p>
+        <button type="button" onClick={() => navigate(`/meeting/join?meetingId=${meeting_id}`)}>
+          Back to meeting entry
+        </button>
+      </main>
+    );
+  }
 
   return (
     <div className="meeting-room-container">
@@ -469,9 +676,16 @@ const MeetingRoom = () => {
         connect={true}
         audio={true}
         video={true}
+        options={{ adaptiveStream: true, dynacast: true }}
         className="h-100"
-        onDisconnected={() => navigate(isHost ? "/dashboard" : "/")}
-        onConnected={() => setConnectionState("connected")}
+        onDisconnected={() => {
+          setConnectionState("error");
+          setRoomError("Media connection ended. Reconnect to return to the meeting.");
+        }}
+        onConnected={() => {
+          setConnectionState("connected");
+          setRoomError(null);
+        }}
         onError={(err) => setRoomError(err.message)}
       >
         <MeetingRoomContent
@@ -481,6 +695,10 @@ const MeetingRoom = () => {
           displayName={displayName}
           waitingParticipants={waitingParticipants}
           activeParticipants={activeParticipants}
+          participantPermissions={participantPermissions}
+          hostParticipantId={hostParticipantId}
+          roomSettings={roomSettings}
+          mediaPermissions={mediaPermissions}
           messages={messages}
           chatEnabled={chatEnabled}
           onAdmitGuest={handleAdmit}
@@ -490,6 +708,10 @@ const MeetingRoom = () => {
           onStopVideoParticipant={handleStopVideoParticipant}
           onMuteAll={handleMuteAll}
           onStopVideoAll={handleStopVideoAll}
+          onToggleVideoAll={handleToggleVideoAll}
+          onToggleScreenShareAll={handleToggleScreenShareAll}
+          onToggleParticipantScreenShare={handleToggleParticipantScreenShare}
+          onAssignHost={handleAssignHost}
           onEndMeeting={handleEndMeeting}
           onSendMessage={handleSendMessage}
           onToggleChat={(e) => {
@@ -505,6 +727,8 @@ const MeetingRoom = () => {
           videoStopAllRequest={videoStopAllRequest}
           connectionState={connectionState}
           roomError={roomError}
+          serverUrl={serverUrl}
+          token={token}
           startedAt={startedAt}
           elapsedSeconds={elapsedSeconds}
         />

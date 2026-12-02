@@ -1,123 +1,141 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
-import '../styles/AuthStyles.css';
+import React from "react";
+import { Link } from "react-router-dom";
+import {
+  FaArrowRight,
+  FaCommentAlt,
+  FaDesktop,
+  FaEllipsisH,
+  FaLaptop,
+  FaMicrophone,
+  FaUsers,
+  FaVideo,
+} from "react-icons/fa";
+import "../styles/AuthStyles.css";
 
-const HomePage = () => {
-  return (
-    <div className="landing-wrapper">
-      {/* --- HERO SECTION --- */}
-      <section className="hero-section">
-        <div className="container">
-          <div className="row align-items-center">
-            <div className="col-lg-6">
-              <span className="badge bg-primary-subtle text-primary px-3 py-2 rounded-pill mb-3 fw-bold">
-                New: AI Noise Cancellation is here!
+const HomePage = () => (
+  <div className="landing-page">
+    <section className="landing-hero">
+      <div className="container">
+        <div className="row align-items-center g-5">
+          <div className="col-lg-6">
+            <span className="landing-eyebrow">
+              <span className="landing-eyebrow-dot" />
+              Straightforward video meetings
+            </span>
+            <h1 className="landing-title">
+              Meet face to face.
+              <span>Share what matters.</span>
+            </h1>
+            <p className="landing-description">
+              Start or join a video meeting, talk with your team, share your screen, and manage the room in one place.
+            </p>
+            <div className="landing-actions">
+              <Link to="/meeting/create" className="landing-primary-action">
+                Create a meeting <FaArrowRight aria-hidden="true" />
+              </Link>
+              <Link to="/meeting/join" className="landing-secondary-action">
+                Join a meeting
+              </Link>
+            </div>
+            <p className="landing-note">
+              <FaLaptop aria-hidden="true" />
+              Meet in your browser. No app download needed.
+            </p>
+          </div>
+
+          <div className="col-lg-6">
+            <div className="landing-visual" aria-hidden="true">
+              <div className="landing-orbit landing-orbit-one" />
+              <div className="landing-orbit landing-orbit-two" />
+              <div className="landing-visual-card">
+                <div className="landing-visual-heading">
+                  <span className="landing-visual-mark">
+                    <FaVideo />
+                  </span>
+                  <span>
+                    <strong>Video Connect</strong>
+                    <small>Everything in one room</small>
+                  </span>
+                  <FaEllipsisH />
+                </div>
+                <div className="landing-visual-center">
+                  <div className="landing-visual-icon">
+                    <FaVideo />
+                  </div>
+                  <span>Make space for a good conversation.</span>
+                </div>
+                <div className="landing-visual-features">
+                  <span><FaMicrophone /> Video &amp; audio</span>
+                  <span><FaDesktop /> Screen sharing</span>
+                  <span><FaUsers /> Room controls</span>
+                </div>
+              </div>
+              <span className="landing-float-chip landing-chip-share">
+                <FaDesktop /> Share your screen
               </span>
-              <h1 className="display-3 fw-bold mb-4 text-dark">
-                Video meetings <br />
-                <span className="text-primary">reimagined</span> for teams.
-              </h1>
-              <p className="lead text-muted mb-5">
-                Connect, collaborate, and celebrate from anywhere with VideoConnect. 
-                Crystal clear HD audio and video designed for the modern workspace.
-              </p>
-              <div className="d-flex flex-column flex-sm-row gap-3">
-                <Link to="/register" className="btn btn-primary btn-lg px-4 py-3 fw-bold rounded-pill shadow">
-                  Start for Free
-                </Link>
-                <Link to="/join" className="btn btn-outline-dark btn-lg px-4 py-3 fw-bold rounded-pill">
-                  Join a Meeting
-                </Link>
-              </div>
-              <div className="mt-4 text-muted small">
-                <i className="bi bi-check-circle-fill text-success me-2"></i>
-                No credit card required.
-              </div>
-            </div>
-            <div className="col-lg-6 d-none d-lg-block">
-              {/* Illustration Placeholder */}
-              <div className="position-relative">
-                
-              </div>
+              <span className="landing-float-chip landing-chip-chat">
+                <FaCommentAlt /> Stay in the conversation
+              </span>
             </div>
           </div>
         </div>
-      </section>
+      </div>
+    </section>
 
-      {/* --- FEATURES SECTION --- */}
-      <section className="py-5">
-        <div className="container py-5">
-          <div className="text-center mb-5">
-            <h2 className="fw-bold">Everything you need to work better</h2>
-            <p className="text-muted">Simple to use.</p>
-          </div>
-          
-          <div className="row g-4">
-            {/* Feature 1 */}
-            <div className="col-md-4">
-              <div className="card h-100 p-4 landing-card">
-                <div className="feature-icon">
-                  <i className="bi bi-camera-video"></i>
-                </div>
-                <h5 className="fw-bold">HD Video & Audio</h5>
-                <p className="text-muted">Experience high-definition video calls with minimal latency, even on slower connections.</p>
-              </div>
-            </div>
-            {/* Feature 2 */}
-            <div className="col-md-4">
-              <div className="card h-100 p-4 landing-card">
-                <div className="feature-icon text-success" style={{backgroundColor: '#e8f5e9'}}>
-                  <i className="bi bi-shield-lock"></i>
-                </div>
-                <h5 className="fw-bold">Enterprise Security</h5>
-                <p className="text-muted">Your data is safe with us. We use AES-256 bit encryption and secure meeting locks.</p>
-              </div>
-            </div>
-            {/* Feature 3 */}
-            <div className="col-md-4">
-              <div className="card h-100 p-4 landing-card">
-                <div className="feature-icon text-warning" style={{backgroundColor: '#fff3e0'}}>
-                  <i className="bi bi-layout-text-window-reverse"></i>
-                </div>
-                <h5 className="fw-bold">Screen Sharing</h5>
-                <p className="text-muted">Share your entire screen or just a single application with one click.</p>
-              </div>
-            </div>
-          </div>
+    <section className="landing-features" id="features">
+      <div className="container">
+        <div className="landing-section-heading">
+          <span className="landing-section-kicker">The essentials, together</span>
+          <h2>Everything for a focused meeting.</h2>
+          <p>Simple tools to bring people together and keep the conversation moving.</p>
         </div>
-      </section>
 
-      {/* --- STATS SECTION --- */}
-      <section className="container mb-5">
-        <div className="stats-section shadow-lg">
-          <div className="row text-center">
-            <div className="col-md-4">
-              <h2 className="fw-bold">Free</h2>
-              <p className="mb-0 opacity-75">Daily Meetings</p>
-            </div>
-            <div className="col-md-4">
-              <h2 className="fw-bold">99.9%</h2>
-              <p className="mb-0 opacity-75">Uptime SLA</p>
-            </div>
-            <div className="col-md-4">
-              
-              <p className="mb-0 opacity-75">Now In India</p>
-            </div>
+        <div className="row g-4">
+          <div className="col-md-4">
+            <article className="landing-feature-card">
+              <span className="landing-feature-icon"><i className="bi bi-camera-video" /></span>
+              <h3>Create or join</h3>
+              <p>Host a meeting or join one with the meeting details you were given.</p>
+            </article>
+          </div>
+          <div className="col-md-4">
+            <article className="landing-feature-card">
+              <span className="landing-feature-icon feature-icon-blue"><i className="bi bi-display" /></span>
+              <h3>Share your screen</h3>
+              <p>Bring a presentation or anything on your screen into the conversation.</p>
+            </article>
+          </div>
+          <div className="col-md-4">
+            <article className="landing-feature-card">
+              <span className="landing-feature-icon feature-icon-violet"><i className="bi bi-people" /></span>
+              <h3>Manage the room</h3>
+              <p>See who's here, use meeting chat, and manage participant access.</p>
+            </article>
           </div>
         </div>
-      </section>
+      </div>
+    </section>
 
-      {/* --- CALL TO ACTION --- */}
-      <section className="py-5 text-center">
-        <div className="container py-5">
-          <h2 className="fw-bold mb-4">Ready to elevate your communication?</h2>
-          <Link to="/register" className="btn btn-primary btn-lg px-5 py-3 fw-bold rounded-pill">
-            Get Started Today
-          </Link>
+    <section className="landing-cta">
+      <div className="container">
+        <div className="landing-cta-panel">
+          <div>
+            <span className="landing-section-kicker">Ready when you are</span>
+            <h2>Make your next meeting a little simpler.</h2>
+            <p>Create a room or join a meeting you've been invited to.</p>
+          </div>
+          <div className="landing-actions">
+            <Link to="/meeting/create" className="landing-primary-action">
+            Create a meeting <FaArrowRight aria-hidden="true" />
+            </Link>
+            <Link to="/meeting/join" className="landing-secondary-action">
+              Join a meeting
+            </Link>
+          </div>
         </div>
-      </section>
-    </div>
-  );
-};
+      </div>
+    </section>
+  </div>
+);
 
 export default HomePage;

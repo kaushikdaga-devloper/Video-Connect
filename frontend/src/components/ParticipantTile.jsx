@@ -1,16 +1,18 @@
 // frontend/src/components/ParticipantTile.jsx
 import React, { useRef, useEffect, useState } from "react";
+import { useIsSpeaking } from "@livekit/components-react";
+import { Track } from "livekit-client";
 import { 
   FiMic, 
   FiMicOff, 
   FiVideo, 
   FiVideoOff, 
   FiUser,
-  FiPin,
+  FiMapPin as FiPin,
   FiMonitor,
-  FiVolume2,
-  FiCrown
+  FiVolume2
 } from "react-icons/fi";
+import { FaCrown } from "react-icons/fa";
 
 const ParticipantTile = ({ 
   trackRef, 
@@ -18,6 +20,7 @@ const ParticipantTile = ({
   participant: propParticipant,
   isSpeaking = false,
   onTileClick,
+  onParticipantClick,
   onPinClick,
   isPinned = false,
   compact = false,
@@ -25,55 +28,36 @@ const ParticipantTile = ({
   isScreenSharing = false
 }) => {
   const videoRef = useRef(null);
-  const audioRef = useRef(null);
   const [showControls, setShowControls] = useState(false);
   const [isVideoLoaded, setIsVideoLoaded] = useState(false);
 
   // Get participant from trackRef or props
   const participant = propParticipant || trackRef?.participant;
+  const isParticipantLocal = Boolean(isLocal || participant?.isLocal);
+  const liveKitSpeaking = useIsSpeaking(participant);
   
   // Track attachment
   useEffect(() => {
-    if (videoRef.current && trackRef?.publication?.track) {
+    const element = videoRef.current;
+    const track = trackRef?.publication?.track;
+    if (element && track) {
       try {
-        trackRef.publication.track.attach(videoRef.current);
-        setIsVideoLoaded(true);
+        track.attach(element);
       } catch (error) {
         console.error('Error attaching video track:', error);
       }
     }
     
     return () => {
-      if (videoRef.current && trackRef?.publication?.track) {
+      if (element && track) {
         try {
-          trackRef.publication.track.detach(videoRef.current);
+          track.detach(element);
         } catch (error) {
           console.error('Error detaching video track:', error);
         }
       }
     };
   }, [trackRef]);
-
-  // Audio attachment
-  useEffect(() => {
-    if (!isLocal && audioRef.current && trackRef?.publication?.track) {
-      try {
-        trackRef.publication.track.attach(audioRef.current);
-      } catch (error) {
-        console.error('Error attaching audio track:', error);
-      }
-    }
-    
-    return () => {
-      if (!isLocal && audioRef.current && trackRef?.publication?.track) {
-        try {
-          trackRef.publication.track.detach(audioRef.current);
-        } catch (error) {
-          console.error('Error detaching audio track:', error);
-        }
-      }
-    };
-  }, [trackRef, isLocal]);
 
   // Handle mouse events for controls
   const handleMouseEnter = () => setShowControls(true);
@@ -96,9 +80,10 @@ const ParticipantTile = ({
   }
 
   const isMuted = !participant.isMicrophoneEnabled;
-  const isVideoOff = !participant.isCameraEnabled || !trackRef?.publication?.track;
-  const participantName = participant.name || (isLocal ? "You" : "Guest");
-  const isSharingScreen = participant.isScreenShareEnabled || isScreenSharing;
+  const isSharingScreen = trackRef?.source === Track.Source.ScreenShare || participant.isScreenShareEnabled || isScreenSharing;
+  const isVideoOff = !trackRef?.publication?.track || (!isSharingScreen && !participant.isCameraEnabled);
+  const participantName = participant.name || (isParticipantLocal ? "You" : "Guest");
+  const isActivelySpeaking = isSpeaking || liveKitSpeaking;
 
   // Determine tile classes
   const tileClasses = [
@@ -110,7 +95,7 @@ const ParticipantTile = ({
     'rounded',
     'bg-black',
     'shadow-sm',
-    isSpeaking ? 'speaking' : '',
+    isActivelySpeaking ? 'speaking' : '',
     isPinned ? 'pinned' : '',
     isSharingScreen ? 'screen-sharing' : '',
     compact ? 'compact-mode' : ''
@@ -121,7 +106,7 @@ const ParticipantTile = ({
       className={tileClasses}
       onClick={(e) => {
         e.stopPropagation();
-        onTileClick?.(participant.identity);
+        (onTileClick || onParticipantClick)?.(participant.identity);
       }}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
@@ -132,13 +117,13 @@ const ParticipantTile = ({
       {/* Video Container */}
       <div className="video-container h-100 w-100 position-relative">
         {/* Video or Avatar Fallback */}
-        {trackRef?.publication?.track && !isVideoOff && !isSharingScreen ? (
+        {trackRef?.publication?.track && !isVideoOff ? (
           <video 
             ref={videoRef} 
             autoPlay 
             playsInline 
-            muted={isLocal}
-            className="h-100 w-100 object-fit-cover"
+            muted={isParticipantLocal}
+            className={`h-100 w-100 ${isSharingScreen ? 'object-fit-contain' : 'object-fit-cover'}`}
             onLoadedData={() => setIsVideoLoaded(true)}
             style={{ opacity: isVideoLoaded ? 1 : 0, transition: 'opacity 0.3s' }}
           />
@@ -191,12 +176,12 @@ const ParticipantTile = ({
               </span>
               
               <div className="participant-badges d-flex gap-1">
-                {isLocal && (
+                {isParticipantLocal && (
                   <span className="badge you-badge small">You</span>
                 )}
                 {isHost && (
                   <span className="badge host-badge small d-flex align-items-center gap-1">
-                    <FiCrown size={10} />
+                    <FaCrown size={10} />
                     Host
                   </span>
                 )}
@@ -218,7 +203,7 @@ const ParticipantTile = ({
                 <FiVideoOff size={12} />
               </div>
             )}
-            {isSpeaking && !isMuted && (
+            {isActivelySpeaking && !isMuted && (
               <div className="status-icon active d-flex align-items-center justify-content-center"
                    title="Speaking">
                 <FiVolume2 size={12} />
@@ -229,7 +214,7 @@ const ParticipantTile = ({
       </div>
 
       {/* Tile Controls (Hover/Pin) */}
-      {(showControls || isPinned) && (
+      {(showControls || isPinned) && !compact && (
         <div className="tile-controls position-absolute top-3 end-3 d-flex gap-2">
           {/* Pin Button */}
           <button
@@ -266,11 +251,6 @@ const ParticipantTile = ({
         </div>
       )}
 
-      {/* Audio Render */}
-      {!isLocal && trackRef?.publication?.track && (
-        <audio ref={audioRef} autoPlay className="d-none" />
-      )}
-
       {/* Microphone Mute Indicator (Large) */}
       {isMuted && (
         <div className="position-absolute top-50 start-50 translate-middle">
@@ -281,138 +261,6 @@ const ParticipantTile = ({
         </div>
       )}
 
-      {/* CSS Styles */}
-      <style jsx>{`
-        .video-tile {
-          transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-        }
-        
-        .video-tile:hover {
-          transform: translateY(-4px);
-          box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
-        }
-        
-        .video-tile.speaking {
-          box-shadow: 0 0 0 3px rgba(0, 230, 118, 0.5);
-          border: 2px solid #00e676;
-        }
-        
-        .video-tile.pinned {
-          border: 3px solid #0e78f9;
-          box-shadow: 0 0 30px rgba(14, 120, 249, 0.4);
-        }
-        
-        .video-tile.screen-sharing {
-          border: 3px solid #52c41a;
-        }
-        
-        .tile-overlay {
-          background: linear-gradient(to top, rgba(0,0,0,0.8), transparent);
-          transition: all 0.3s ease;
-        }
-        
-        .control-btn {
-          width: 32px;
-          height: 32px;
-          border-radius: 50%;
-          background: rgba(0, 0, 0, 0.7);
-          border: 1px solid rgba(255, 255, 255, 0.2);
-          color: white;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          transition: all 0.2s ease;
-          backdrop-filter: blur(10px);
-        }
-        
-        .control-btn:hover {
-          background: rgba(0, 0, 0, 0.9);
-          transform: scale(1.1);
-          border-color: rgba(255, 255, 255, 0.4);
-        }
-        
-        .control-btn.active {
-          background: #0e78f9;
-          color: white;
-        }
-        
-        .status-dot {
-          min-width: 10px;
-          min-height: 10px;
-        }
-        
-        .status-icon {
-          width: 24px;
-          height: 24px;
-          border-radius: 50%;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 12px;
-        }
-        
-        .status-icon.muted {
-          background: rgba(255, 77, 79, 0.9);
-        }
-        
-        .status-icon.video-off {
-          background: rgba(82, 196, 26, 0.9);
-        }
-        
-        .status-icon.active {
-          background: rgba(0, 230, 118, 0.9);
-        }
-        
-        .badge {
-          font-size: 10px;
-          padding: 2px 8px;
-          border-radius: 10px;
-          font-weight: 600;
-        }
-        
-        .you-badge {
-          background: linear-gradient(135deg, #0e78f9 0%, #4a9cff 100%);
-          color: white;
-        }
-        
-        .host-badge {
-          background: linear-gradient(135deg, #ffd700 0%, #ffed4e 100%);
-          color: #000;
-        }
-        
-        .pin-badge {
-          position: absolute;
-          top: 12px;
-          left: 12px;
-          background: #0e78f9;
-          color: white;
-          padding: 4px 10px;
-          border-radius: 12px;
-          font-size: 11px;
-          font-weight: 600;
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          animation: slideIn 0.3s ease-out;
-        }
-        
-        @media (max-width: 768px) {
-          .participant-name {
-            max-width: 80px !important;
-            font-size: 12px;
-          }
-          
-          .control-btn {
-            width: 28px;
-            height: 28px;
-          }
-          
-          .tile-overlay {
-            padding: 12px !important;
-          }
-        }
-      `}</style>
     </div>
   );
 };

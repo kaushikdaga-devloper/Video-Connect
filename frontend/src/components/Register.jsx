@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import "../styles/AuthStyles.css";
-const API_URL =import.meta.env.VITE_API_URL;
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
 const Register = () => {
   const navigate = useNavigate();
@@ -79,11 +79,11 @@ const Register = () => {
           {/* Left Side */}
           <div className="col-lg-6 d-none d-lg-flex auth-hero-side bg-dark">
             <div style={{ background: "rgba(255,255,255,0.1)", padding: 20, borderRadius: 10 }}>
-              <h2 className="fw-bold mb-3">Join the future of work.</h2>
+              <h2 className="fw-bold mb-3">Meet, share, and stay connected.</h2>
               <ul className="list-unstyled">
-                <li className="mb-2">✓ HD Video Conferencing</li>
-                <li className="mb-2">✓ Real-time Screen Sharing</li>
-                <li className="mb-2">✓ Enterprise Security</li>
+                <li className="mb-2">✓ Create or join meetings</li>
+                <li className="mb-2">✓ Share your screen</li>
+                <li className="mb-2">✓ Manage participants and chat</li>
               </ul>
             </div>
           </div>
@@ -93,7 +93,7 @@ const Register = () => {
             <div className="mb-4">
               <h3 className="brand-logo text-primary mb-2">VideoConnect</h3>
               <h2 className="fw-bold">Create an account</h2>
-              <p className="text-muted">Start your 14-day free trial today.</p>
+              <p className="text-muted">Create an account to host and manage meetings.</p>
             </div>
 
             {error && (
@@ -193,12 +193,6 @@ const Register = () => {
                 </Link>
               </div>
 
-              <div className="mt-4 text-center">
-                <small className="text-muted" style={{ fontSize: "0.75rem" }}>
-                  By signing up, you agree to our <a href="#">Terms</a> and{" "}
-                  <a href="#">Privacy Policy</a>.
-                </small>
-              </div>
             </form>
           </div>
 

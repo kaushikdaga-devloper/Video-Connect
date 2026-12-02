@@ -27,7 +27,9 @@ const normalizeWaitingParticipants = (value) => {
 };
 
 const getUserFromRequest = async (req) => {
-  const token = req.cookies?.token || (req.headers.authorization?.startsWith("Bearer ") ? req.headers.authorization.split(" ")[1] : null);
+  const token = req.headers.authorization?.startsWith("Bearer ")
+    ? req.headers.authorization.slice("Bearer ".length)
+    : req.cookies?.token;
 
   if (!token) return null;
 

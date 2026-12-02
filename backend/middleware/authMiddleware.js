@@ -3,9 +3,9 @@ const { prisma } = require("../lib/prisma");
 
 const authMiddleware = async (req, res, next) => {
 	const authorization = req.headers.authorization;
-	const token = req.cookies?.token || (
-		authorization?.startsWith("Bearer ") ? authorization.slice("Bearer ".length) : null
-	);
+	const token = authorization?.startsWith("Bearer ")
+		? authorization.slice("Bearer ".length)
+		: req.cookies?.token;
 
 	if (!token) {
 		return res.status(401).json({ message: "Authorization denied. No token provided." });
